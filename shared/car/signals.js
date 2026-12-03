@@ -224,7 +224,7 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
     this.parkBrakeCds = null; // the same from CDS statusHandBrake (a fallback)
     this.autoHold = null; // Auto Hold: 'hold' (holding the car), 'armed', 'off', null until the car says
     this.wheelHeat = null; // the heated steering wheel on (true / false), null until the car says
-    this.hvSoc = null; // a plug-in hybrid's battery, % (config.hybrid), null without one: the first of hvSocSrc (_hvSocPick)
+    this.hvSoc = null; // a plug-in hybrid's battery, % (config.hybrid), null without one: the first of hvSocSrc, the last one held (_hvSocPick)
     /** @type {Record<string, ?number>} the battery by source, %, in the order tried */
     this.hvSocSrc = {};
     HV_SOURCES.forEach((k) => (this.hvSocSrc[k] = null));
@@ -873,7 +873,9 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
   },
 
   /**
-   * hvSoc: the first source with a value, in HV_SOURCES' order; each source's first value is logged.
+   * hvSoc: the first source with a value, in HV_SOURCES' order; each source's first value is logged. When every source
+   * goes empty after one gave a value, the last % is held (a plug-in hybrid's battery doesn't go away: on a 330e the bar
+   * went back to oil while driving, Dec 3 2026), so the bar doesn't turn back into oil for the rest of the run.
    * @returns {void}
    */
   _hvSocPick() {
@@ -884,8 +886,9 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
       this.log.info("hybrid battery source " + k + " gives a value: " + src[k] + " %");
     });
     const from = HV_SOURCES.filter((k) => src[k] !== null)[0] || null;
-    this.hvSoc = from ? src[from] : null;
-    if (from !== this.hvSocFrom) this.log.info("hybrid battery from " + (from || "none") + ": " + JSON.stringify(src));
+    if (from) this.hvSoc = src[from];
+    const shown = from || (isNum(this.hvSoc) ? "none, " + this.hvSoc + " % held" : "none");
+    if (from !== this.hvSocFrom) this.log.info("hybrid battery from " + shown + ": " + JSON.stringify(src));
     this.hvSocFrom = from;
   },
 

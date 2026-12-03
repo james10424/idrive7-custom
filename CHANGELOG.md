@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 3 2026
+
+- **Custom Cluster 0.1.86: a plug-in hybrid's battery bar no longer turns back into oil while driving.** On a 330e owner's car Sport's battery bar (in place of oil) went back to oil temperature once moving, while the electric range kept showing (photo, Dec 3 2026; no log, so which source emptied is unknown). Once any source has given a battery %, the last one is now held while every source is empty, for the rest of the run, and the bar stays the battery; a source sending again takes over. Logged as `hybrid battery from none, N % held`. Checked on the bench: drive segment 33 % then NONE holds 33 %; Efficiencytainment2 80 % then NONE holds 80 %. Unverified on the car.
+
 ## Dec 2 2026
 
 - **Custom Cluster 0.1.85: Sport's boost bar has a turbo icon.** The gauge icon under the boost marks became a turbocharger (new `turbo` icon: the snail housing's spiral, its outlet to the right, a three-blade compressor wheel). Backdrop re-baked. Checked on the bench. Unverified on the car.
