@@ -142,7 +142,7 @@ const TZ_MIN_H = -12,
  * @property {string} doorsLine the last doors logged
  * @property {Record<string, string>} [ccmLines] each Check Control field's last value logged
  * @property {boolean} [ccmOpen] the window for BMW's pop-ups is open (config.checkControlWindow)
- * @property {?number} volt12 V, the 12 V system from the engine unit
+ * @property {?number} volt12 V, the 12 V system from the engine unit, the last reading held
  * @property {number} volt12At
  * @property {boolean} needsVolt a shown widget uses volt12 (the engine unit is only asked then)
  * @property {number} pedalLogged
@@ -875,11 +875,19 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
   /**
    * hvSoc: the first source with a value, in HV_SOURCES' order; each source's first value is logged. When every source
    * goes empty after one gave a value, the last % is held (a plug-in hybrid's battery doesn't go away: on a 330e the bar
-   * went back to oil while driving, Dec 3 2026), so the bar doesn't turn back into oil for the rest of the run.
+   * went back to oil while driving, Dec 3 2026), so the bar doesn't turn back into oil for the rest of the run. None at
+   * all on a car whose statusVehiclePartType says its engine isn't a hybrid (an M340i showed a battery, Dec 3 2026).
    * @returns {void}
    */
   _hvSocPick() {
     const src = this.hvSocSrc;
+    if (this.engineHybrid === false) {
+      if (this.hvSoc !== null || this.hvSocFrom !== "not a hybrid")
+        this.log.info("hybrid battery: the car says its engine isn't a hybrid, battery values ignored: " + JSON.stringify(src));
+      this.hvSoc = null;
+      this.hvSocFrom = "not a hybrid";
+      return;
+    }
     HV_SOURCES.forEach((k) => {
       if (src[k] === null || this.hvSocSeen[k]) return;
       this.hvSocSeen[k] = true;
@@ -919,7 +927,10 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
     const tanks = model ? TANK_BY_MODEL[model] : null,
       litres = tanks ? tanks[hybrid ? 1 : 0] : null;
     // the battery unit is only asked while this isn't false (a car that says it has no hybrid engine)
-    if (rawEngine !== undefined && rawEngine !== null) this.engineHybrid = hybrid;
+    if (rawEngine !== undefined && rawEngine !== null && this.engineHybrid !== hybrid) {
+      this.engineHybrid = hybrid;
+      this._hvSocPick(); // a car that says it isn't a hybrid shows no battery
+    }
     const line = JSON.stringify({ typeVehicle: rawModel, typeEngine: rawEngine }) + " -> " + (litres || "?") + " L";
     if (line !== this.partTypeLine) this.log.info("vehicle type: " + line);
     this.partTypeLine = line;
@@ -1047,7 +1058,7 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
             if (wantVolt) {
               const volt = await reader.value("volt", dme.volt);
               this.volt12At = Date.now();
-              this.volt12 = isNum(volt) ? volt : null;
+              if (isNum(volt)) this.volt12 = volt; // no answer keeps the last reading (Dec 3 2026)
               return;
             }
             boostAskAt = now;

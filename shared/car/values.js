@@ -29,7 +29,6 @@ const {
   PSI_PER_BAR,
   SETUP,
   SETUP_LEVEL,
-  VOLT_MS,
 } = require("./consts");
 const { SPEED_SCALE, scaleFrac } = require("./scales");
 const { isNum } = require("../engine/util");
@@ -50,7 +49,6 @@ const PEDAL_OBD_FRESH_MS = 1000; // the OBD pedal reading counts this long
 const DEFAULT_PEDAL_FACTOR = 0.025; // config.pedal.factor when unset
 const DEFAULT_KICKDOWN_PCT = 87; // config.pedal.kickdown when unset
 const BRAKE10_MAX = 10; // brake10's full bar
-const VOLT_STALE_READS = 3; // the 12 V reading is stale after this many VOLT_MS intervals
 const TPMS_PRESS_NONE = 65532; // a TPMS pressure raw at or past this: none
 const TPMS_PRESS_PER_UNIT = 10; // a TPMS pressure raw is 0.1 x the car's unit
 // plausible tyre pressures by unit, when the car's unit is not known
@@ -447,12 +445,12 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
   },
 
   /**
-   * The 12 V system in V, null when the engine unit has not answered lately; the demo drive's made up.
+   * The 12 V system in V: the engine unit's last reading, held when it stops answering (the car off or busy), null
+   * before its first; the demo drive's made up.
    * @returns {?number}
    */
   _volt12() {
-    if (isNum(this.volt12) && Date.now() - this.volt12At < VOLT_MS * VOLT_STALE_READS)
-      return this.volt12;
+    if (isNum(this.volt12)) return this.volt12;
     const data = this.car.data();
     return data.demo
       ? isNum(data.rpm) && data.rpm > DEMO_RUNNING_RPM
