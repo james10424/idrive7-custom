@@ -106,10 +106,15 @@ const SME_ECU = 0x07,
 /** @type {Array<(v: *) => void>} every subscriber gets every frame, as on the car */
 const tasuReply = [];
 const KOMBI_ECU = 0x60,
-  // made-up codes [DTC, status] for the KOMBI's fault memory: one stored, one history
+  // made-up codes [DTC, status] for the KOMBI's fault memory, shaped as the car's (Dec 4 2026): most untested (50),
+  // one passed earlier (40), one stored (28), one failing now (6d)
   KOMBI_FAULTS = [
-    [0x801234, 0x2c],
-    [0x80abcd, 0x08],
+    [0xe12c2a, 0x50],
+    [0xe12c88, 0x40],
+    [0xe114b0, 0x50],
+    [0x801234, 0x28],
+    [0xe115a5, 0x50],
+    [0x80abcd, 0x6d],
   ];
 let smeOn = false;
 const stubSignals = stub.ctx.signals,

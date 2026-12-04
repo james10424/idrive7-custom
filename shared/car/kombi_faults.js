@@ -9,9 +9,12 @@
  * from its side: a reset, watchdog or Ethernet fault, with its snapshot (BMW stores mileage and time there).
  *
  * Read 60 s after the app starts (a baseline) and 20 s after the display service is back from "display service not
- * available" (reported by cluster-render on our target). Each read logs every code with its status; for a code not
- * seen before, or whose status changed, it also logs its snapshot (19 04 <DTC> FF) and extended data (19 06 <DTC> FF)
- * as raw bytes. What was seen is kept in data/kombi_faults.json, so a car restart doesn't log them all again.
+ * available" (reported by cluster-render on our target). The KOMBI answers 19 02 FF with every code it supports (159
+ * on the M340i, Dec 4 2026), nearly all "not tested since cleared" (status 50) or passed (40). Each read logs only the
+ * faults (a status with any of FAULT_BITS: failing, pending, confirmed, failed since cleared, warning lamp), each with
+ * its status spelled out, and a count of the rest. For a fault not seen before, whose status changed, or failing right
+ * now, it also logs its snapshot (19 04 <DTC> FF) and extended data (19 06 <DTC> FF) as raw bytes. What was seen is
+ * kept in data/kombi_faults.json, so a car restart doesn't log the same details again.
  */
 const fs = require("fs");
 const path = require("path");
@@ -23,6 +26,23 @@ const BACK_MS = 20000; // the read after the display service came back
 const DETAILS_MAX = 12; // codes whose snapshot and extended data are asked in one read
 const TIMEOUT_MS = 4000;
 const DOWN = /display service not available/;
+// UDS DTC status bits that mean a fault: testFailed 01, testFailedThisOperationCycle 02, pendingDTC 04, confirmedDTC 08,
+// testFailedSinceLastClear 20, warningIndicatorRequested 80 (10 and 40 are only "not tested yet")
+const FAULT_BITS = 0xaf;
+const STATUS_WORDS = [
+  [0x01, "failing now"],
+  [0x02, "failed this cycle"],
+  [0x04, "pending"],
+  [0x08, "confirmed"],
+  [0x20, "failed since cleared"],
+  [0x80, "warning lamp"],
+];
+
+/** @type {(status: number) => string} */
+const statusText = (status) =>
+  STATUS_WORDS.filter(([bit]) => status & bit)
+    .map(([, word]) => word)
+    .join(", ");
 
 /** @type {(bytes: number[]) => string} */
 const hexBytes = (bytes) => bytes.map((b) => (b < 16 ? "0" : "") + b.toString(16)).join(" ");
@@ -112,11 +132,15 @@ class KombiFaults {
         this.log.info("kombi faults " + why + ": refused (" + hexBytes(uds) + ")");
         return;
       }
+      const faults = list.dtcs.filter((d) => d.status & FAULT_BITS);
       this.log.info(
-        "kombi faults " + why + ": " + list.dtcs.length + " codes" +
-          (list.dtcs.length ? ": " + list.dtcs.map((d) => d.code + " status " + hexBytes([d.status])).join(", ") : ""),
+        "kombi faults " + why + ": " + faults.length + " of " + list.dtcs.length + " codes" +
+          (faults.length
+            ? ": " + faults.map((d) => d.code + " status " + hexBytes([d.status]) + " (" + statusText(d.status) + ")").join(", ")
+            : "") +
+          "; the rest not tested or passed",
       );
-      const fresh = list.dtcs.filter((d) => this.seen[d.code] !== d.status).slice(0, DETAILS_MAX);
+      const fresh = faults.filter((d) => this.seen[d.code] !== d.status || d.status & 0x01).slice(0, DETAILS_MAX);
       for (const d of fresh) {
         const code = parseInt(d.code, 16),
           dtc = [(code >> 16) & 0xff, (code >> 8) & 0xff, code & 0xff];
@@ -129,7 +153,11 @@ class KombiFaults {
         );
         this.seen[d.code] = d.status;
       }
-      if (fresh.length) this._save();
+      const kept = {};
+      for (const d of faults) if (this.seen[d.code] !== undefined) kept[d.code] = this.seen[d.code];
+      const pruned = Object.keys(this.seen).length !== Object.keys(kept).length;
+      this.seen = kept;
+      if (fresh.length || pruned) this._save();
     } finally {
       this.reading = false;
     }

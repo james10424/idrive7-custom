@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 4 2026
+
+- **Custom Cluster 0.1.94: the KOMBI fault log shows only faults.** The first car read (Dec 4 2026) worked: the KOMBI answers over the head unit's link, with 159 codes, but that's every code it supports. 151 were "not tested since cleared" (status 50) and 5 had passed (40), and the 12 detail reads per run went to the first 12 of those (empty snapshots). Now the log lists only codes with a fault bit set (failing, pending, confirmed, failed since cleared, warning lamp), each status spelled out, e.g. `kombi faults <when>: 2 of 159 codes: E10603 status 28 (confirmed, failed since cleared), 026072 status 6d (failing now, pending, confirmed, failed since cleared); the rest not tested or passed`. Only those get snapshot and extended reads: a new or changed one, and one failing now on every read. `data/kombi_faults.json` drops the codes that aren't faults. The bench's fake KOMBI answers with codes shaped like the car's. Checked with a stub link: the two faults listed, the failing one detailed on each read, the old file's untested codes dropped. Unverified on the car.
+
 ## Dec 3 2026
 
 - **Custom Cluster 0.1.93: Sport's gear the size of BMW's speed digits.** On the car our gear letter stood 58 px tall against BMW's speed digit's 52 (car photo, Dec 3 2026, mapped by Sport's labels; our old letter's 58 matched its baked size exactly). `s_gear` is rebaked at Michroma 61 (was 70), letters 52 px tall, and the gear's top lines up with BMW's digit's (y 342, ink from 345). Still right-aligned at x 1352. Checked on the bench: the gear's ink spans y 345..396. Unverified on the car.
