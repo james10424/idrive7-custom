@@ -127,6 +127,22 @@ ssh "$CAR" "
         [ -e \"\$d\" ] && ls -lt \"\$d\" 2>/dev/null | head -15 | sed \"s|^|\$d: |\"
     done
     echo
+    # the head unit reaches the KOMBI through an IPsec tunnel (strongSwan's charon; 'ipsec-kombi'): is it up, is the
+    # KOMBI answering at all, and what charon said lately. Read-only: status lists, the config's connection names and
+    # addresses (no secrets), one ping per peer, no keys printed
+    echo '== the link to the KOMBI: IPsec tunnels'
+    (swanctl --list-sas 2>/dev/null || ipsec statusall 2>/dev/null || echo '(no swanctl or ipsec)') | head -80
+    echo '-- configured connections (names and peers only)'
+    cat /etc/ipsec.conf /etc/swanctl/swanctl.conf /etc/swanctl/conf.d/*.conf 2>/dev/null |
+        grep -E '^ *conn |^ *[a-zA-Z0-9_-]+ *\\{|remote_addrs|local_addrs|left *=|right *=|auto *=|dpd' | head -60
+    echo '-- addresses, and one ping each to the tunnel peers'
+    ip -4 -o addr 2>/dev/null | grep 160.48 | head
+    for p in \$(journalctl -t charon --since '-1d' --no-pager 2>/dev/null | grep -o -E 'to 160\\.48\\.[0-9.]+' | sort -u | cut -c4-); do
+        ping -c 1 -W 1 \"\$p\" >/dev/null 2>&1 && echo \"\$p answers\" || echo \"\$p no answer\"
+    done
+    echo '-- charon, the last hour (packet lines left out)'
+    journalctl -t charon --since '-1h' --no-pager -o short-precise 2>/dev/null | grep -v -E '\\[(NET|ENC)\\]' | tail -40
+    echo
     echo '== live2d-render: crash guard state and journal'
     ls -la /var/opt/live2d-render/state 2>/dev/null
     journalctl -u live2d-render --since '-3h' --no-pager 2>/dev/null | grep -v -E ' fps, |glue: |fast path: ' | tail -40
