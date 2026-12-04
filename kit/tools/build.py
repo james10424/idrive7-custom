@@ -750,7 +750,7 @@ def build(app_id, language="en"):
 
     manifest = manifest_for(json.loads(json.dumps(spec)))
     xml, uidesc, strings, state_ids = build_ui(spec, language)
-    unicode_resources(uidesc, strings, language)
+    unicode_resources(uidesc, strings, language, app_id=app_id)
     for lang, tbl in spec.get("strings", {}).items():
         strings.update(tbl)
 
@@ -933,7 +933,7 @@ def build(app_id, language="en"):
         ),
         indent=1,
     )
-    locale = {"language": language, "strings": load_locale(language)}
+    locale = {"language": language, "strings": load_locale(language, app_id)}
     if credit(language):
         locale["credit"] = credit(language)["corner"]
     json.dump(
