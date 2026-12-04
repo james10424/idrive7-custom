@@ -98,12 +98,19 @@ const stub = headUnit(stage, {
 const { spec, settings, ui } = stub;
 
 // the head unit's diagnostic link (InternalTasu), only as far as the bench needs it: the hybrid battery unit's read
-// (SME 0x07, UDS 22 DDBC) answers while the Plug-in hybrid switch is "sme"; every other question gets no reply
+// (SME 0x07, UDS 22 DDBC) answers while the Plug-in hybrid switch is "sme"; the KOMBI (0x60) answers its fault
+// memory reads (UDS 19 02 / 04 / 06) with two made-up codes (KOMBI_FAULTS); every other question gets no reply
 const TASU_IFACE = "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu";
 const SME_ECU = 0x07,
   SME_SOC_RAW = 712; // 71.2 %
-/** @type {?(v: *) => void} */
-let tasuReply = null;
+/** @type {Array<(v: *) => void>} every subscriber gets every frame, as on the car */
+const tasuReply = [];
+const KOMBI_ECU = 0x60,
+  // made-up codes [DTC, status] for the KOMBI's fault memory: one stored, one history
+  KOMBI_FAULTS = [
+    [0x801234, 0x2c],
+    [0x80abcd, 0x08],
+  ];
 let smeOn = false;
 const stubSignals = stub.ctx.signals,
   realProxy = stubSignals.proxy,
@@ -113,17 +120,26 @@ stubSignals.proxy = (iface, inst) =>
   iface === TASU_IFACE ? Promise.resolve({ iface }) : realProxy(iface, inst);
 stubSignals.on = (p, ev, fn, lg) => {
   if (!p || p.iface !== TASU_IFACE) return realOn(p, ev, fn, lg);
-  if (ev === "sendTasuResponse") tasuReply = fn;
+  if (ev === "sendTasuResponse") tasuReply.push(fn);
   return Promise.resolve();
 };
 stubSignals.call = (p, method, req, ms) => {
   if (!p || p.iface !== TASU_IFACE) return realCall(p, method, req, ms);
   const d = Array.from(req.udsData || []);
-  if (smeOn && tasuReply && req.targetAddress === SME_ECU && req.serviceID === 0x22 && d[0] === 0xdd && d[1] === 0xbc) {
-    // a TASU frame: the answering unit at byte 6, the UDS reply from byte 9
-    const frame = [0, 0, 0, 0, 0, 0, SME_ECU, 0, 0, 0x62, 0xdd, 0xbc, SME_SOC_RAW >> 8, SME_SOC_RAW & 0xff];
-    const reply = tasuReply;
-    setTimeout(() => reply({ udsResponse: Buffer.from(frame), errorCode: "NO_ERROR" }), 20);
+  // a TASU frame: the answering unit at byte 6, the UDS reply from byte 9
+  /** @type {(ecu: number, uds: number[]) => void} */
+  const answer = (ecu, uds) => {
+    const frame = Buffer.from([0, 0, 0, 0, 0, 0, ecu, 0, 0].concat(uds));
+    setTimeout(() => tasuReply.forEach((fn) => fn({ udsResponse: frame, errorCode: "NO_ERROR" })), 20);
+  };
+  if (smeOn && req.targetAddress === SME_ECU && req.serviceID === 0x22 && d[0] === 0xdd && d[1] === 0xbc)
+    answer(SME_ECU, [0x62, 0xdd, 0xbc, SME_SOC_RAW >> 8, SME_SOC_RAW & 0xff]);
+  if (req.targetAddress === KOMBI_ECU && req.serviceID === 0x19) {
+    if (d[0] === 0x02)
+      answer(KOMBI_ECU, [0x59, 0x02, 0xff].concat(...KOMBI_FAULTS.map(([c, st]) => [c >> 16, (c >> 8) & 0xff, c & 0xff, st])));
+    // a snapshot record 01 with two identifiers (mileage 1700 km, a time), and extended record 01 (counter 3)
+    if (d[0] === 0x04) answer(KOMBI_ECU, [0x59, 0x04, d[1], d[2], d[3], 0x2c, 0x01, 0x02, 0x17, 0x00, 0x00, 0x06, 0xa4, 0x17, 0x01, 0x6a, 0x5c, 0x2e, 0x10]);
+    if (d[0] === 0x06) answer(KOMBI_ECU, [0x59, 0x06, d[1], d[2], d[3], 0x2c, 0x01, 0x03]);
   }
   return Promise.resolve({ TasuErrorEnum: "NO_ERROR" });
 };

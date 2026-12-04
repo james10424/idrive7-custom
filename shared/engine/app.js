@@ -343,6 +343,8 @@ class HudApp {
     this.atlases = new AtlasMap(); // "<conn>:<font>" -> glyph atlas { ref, c, ci, cols, rows, cellW, cellH, chars, bytes } (R8), other keys: a widget module's own assets; assets kept across rebuilds
     /** @type {?TargetState} */
     this.targetState = null; // { state, holder, reason } of our target
+    /** @type {?import("../car/kombi_faults").KombiFaults} the KOMBI's fault memory reads (config.kombiFaults) */
+    this.kombiFaults = null;
     /** @type {?number} */
     this.rpmF = null;
     /** @type {?number} */
@@ -492,6 +494,7 @@ class HudApp {
     client.on("target", (name, state, holder, reason, guideOff, disabled) => {
       if (name !== this.target) return;
       this.targetState = { state, holder, reason, disabled: !!disabled };
+      if (this.kombiFaults) this.kombiFaults.display(state, reason);
       this.log.info(
         "target " +
           name +
@@ -569,6 +572,11 @@ class HudApp {
     );
     this._status();
     this._startDme();
+    if (this.config.kombiFaults) {
+      // the KOMBI's fault memory when its display service comes back (read-only UDS 19; shared/car/kombi_faults.js)
+      const { KombiFaults } = require("../car/kombi_faults");
+      this.kombiFaults = new KombiFaults(this.ctx.signals, this.log, this.ctx.dataDir);
+    }
     this._startNav();
     this._startMedia();
     this._startAttitude();
@@ -584,6 +592,7 @@ class HudApp {
     clearInterval(this.themeTimer);
     clearInterval(this.statusTimer);
     clearInterval(this.dmeTimer);
+    if (this.kombiFaults) this.kombiFaults.stop();
     clearTimeout(this.statusAskT);
     if (this.navSub) this.navSub.shutdown();
     if (this.mediaSub) this.mediaSub.shutdown();
