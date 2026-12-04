@@ -35,7 +35,7 @@ uniform vec4 u_fuelSeg;   // full end x, y, empty end x, y
 uniform vec4 u_oilSeg;
 uniform vec4 u_hole;      // map window x, y, w, h, already inset (w 0 = none)
 uniform float u_holeR;    // the hole's corner radius px
-uniform vec4 u_holeCut;   // corners kept black: top w, h and bottom w, h px of a triangle in each, mirrored left / right
+uniform vec4 u_holeCurve; // the window's sides along BMW's stock dial curve: apex x, y px, slope above, below (x 0 = none)
 uniform vec4 u_holeMask[2]; // [0] a rectangle kept black inside the window, [1] one opened past its edge: x, y, w, h px
                           // (w 0 = none; one array, as the layer is at cluster-render's 32 uniform names)
 uniform vec4 u_holeFade;  // a rectangle darkened inside the window, fading out round it: x, y, w, h px (w 0 = none)
@@ -301,14 +301,15 @@ void main() {
         vec2 hs = u_hole.zw * 0.5;
         vec2 q = abs(p - (u_hole.xy + hs)) - (hs - vec2(u_holeR));
         float hd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - u_holeR;
-        // BMW's own Sport view draws bracket ends, a gauge icon and hatched dial ends in the window's corners (car
-        // photo, Nov 7 2026): a triangle in each stays black (distance into it > 0)
-        vec2 lp = p - u_hole.xy;
-        lp.x = min(lp.x, u_hole.z - lp.x);
-        if (u_holeCut.x > 0.0)
-            hd = max(hd, (1.0 - lp.x / u_holeCut.x - lp.y / u_holeCut.y) * u_holeCut.x * u_holeCut.y / length(u_holeCut.xy));
-        if (u_holeCut.z > 0.0)
-            hd = max(hd, (1.0 - lp.x / u_holeCut.z - (u_hole.w - lp.y) / u_holeCut.w) * u_holeCut.z * u_holeCut.w / length(u_holeCut.zw));
+        // the sides follow the inner edge of BMW's stock dials' grey hatch, a "<" (">" on the right), so none of it
+        // peeks in as fragments (car photos, Dec 3 2026): black left of the two lines through the apex, its corner
+        // rounded by holeR, mirrored about the window's middle
+        if (u_holeCurve.x > 0.0) {
+            vec2 cp = vec2(u_hole.x + min(p.x - u_hole.x, u_hole.x + u_hole.z - p.x), p.y) - u_holeCurve.xy;
+            vec2 cs = -vec2((cp.x + u_holeCurve.z * cp.y) / sqrt(1.0 + u_holeCurve.z * u_holeCurve.z),
+                            (cp.x - u_holeCurve.w * cp.y) / sqrt(1.0 + u_holeCurve.w * u_holeCurve.w)) + u_holeR;
+            hd = max(hd, length(max(cs, 0.0)) + min(max(cs.x, cs.y), 0.0) - u_holeR);
+        }
         // and a rectangle ("holeMask"): BMW's speed-limit sign at the window's left edge (car photo, Nov 8 2026)
         // and one opened past the window's edge ("holeOpen"): BMW's speed is right-aligned at x ~546 and its hundreds
         // digit reaches left past the window (104 read 04, car photo Nov 9 2026)
