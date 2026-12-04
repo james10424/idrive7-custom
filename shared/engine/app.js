@@ -345,6 +345,8 @@ class HudApp {
     this.targetState = null; // { state, holder, reason } of our target
     /** @type {?import("../car/kombi_faults").KombiFaults} the KOMBI's fault memory reads (config.kombiFaults) */
     this.kombiFaults = null;
+    /** @type {?import("../car/drive_record").DriveRecord} the drive recording (config.driveRecord) */
+    this.driveRecord = null;
     /** @type {?number} */
     this.rpmF = null;
     /** @type {?number} */
@@ -369,6 +371,7 @@ class HudApp {
     ctx.settings.onChange((key) => {
       this.settingCache.clear();
       if (key === "mikuReset") this._resetAnim(key);
+      else if (key === "recordDrive") return; // shared/car/drive_record.js looks for it itself
       else if (key !== "demo") this._rebuild();
       else app._status();
     });
@@ -577,6 +580,11 @@ class HudApp {
       const { KombiFaults } = require("../car/kombi_faults");
       this.kombiFaults = new KombiFaults(this.ctx.signals, this.log, this.ctx.dataDir);
     }
+    if (this.config.driveRecord) {
+      // a real drive for the demo drive (shared/car/drive_record.js, data/drives)
+      const { DriveRecord } = require("../car/drive_record");
+      this.driveRecord = new DriveRecord(this, this.ctx.dataDir);
+    }
     this._startNav();
     this._startMedia();
     this._startAttitude();
@@ -593,6 +601,7 @@ class HudApp {
     clearInterval(this.statusTimer);
     clearInterval(this.dmeTimer);
     if (this.kombiFaults) this.kombiFaults.stop();
+    if (this.driveRecord) this.driveRecord.stop();
     clearTimeout(this.statusAskT);
     if (this.navSub) this.navSub.shutdown();
     if (this.mediaSub) this.mediaSub.shutdown();

@@ -12,7 +12,8 @@
  * Scalings are BMW's own (M Laptimer TypeConverters); an app's app.json
  * "config.scaling" entries override them. The app's app.json "signals" must
  * list the interfaces (see SIGNALS below for the exact entries).
- * Demo: setting "demo" = auto (until the car answers) / on / off.
+ * Demo: setting "demo" = auto (until the car answers) / on / off. The made-up drive (sim.js), or a recorded one
+ * (setReplay, replay.js).
  * data().stage = the selector position 'P' / 'R' / 'N' / 'D' (gearbox signal), else undefined.
  * data().condition = BMW's vehicle state number ('condition' group; 10 = drive-ready), else undefined.
  */
@@ -196,6 +197,8 @@ class Car {
     onSample(fn, reset) { this.listeners.push({ fn, reset }); }
     /** The demo drive's rev limit (the app's redline). */
     setRedline(rpm) { this.sim.setRedline(rpm); }
+    /** A recorded drive (replay.js) as the demo drive, in place of the made-up one. */
+    setReplay(rec) { const Replay = require('./replay'); this.sim = new Replay(rec); this.simData = this.sim.sample(); }
 
     _emit(d, t) {
         const data = Object.assign({}, d, { demo: this.demoActive });

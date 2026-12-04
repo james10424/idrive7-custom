@@ -185,22 +185,26 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
     if (name === "boost") return this._boost();
     // the speed as BMW's speedometer and HUD show it: the true speed plus their last overread (assist.js _onHudSpeed)
     if (name === "speedShown") {
-      const speed = this.car.data().speed;
-      return isNum(speed) && isNum(this.hudOver) && speed > 0 ? speed + this.hudOver : speed;
+      const data = this.car.data(),
+        speed = data.speed,
+        over = data.demo ? data.hudOver : this.hudOver;
+      return isNum(speed) && isNum(over) && speed > 0 ? speed + over : speed;
     }
     if (name === "rpm" && isNum(this.rpmF)) return this.rpmF;
     if (name === "fuel" || name === "range" || name === "ambient") {
       // the kit's demo drive has none of these: made-up but steady values while it runs
       const demo = this.car.data().demo;
+      // a recorded demo drive's own (kit/runtime/replay.js), else made up
+      const rec = demo ? this.car.data()[name] : null;
       if (name === "fuel")
         return isNum(this.fuelL)
           ? Math.min(1, this.fuelL / this._tankL())
           : demo
-            ? DEMO_FUEL_FRAC
+            ? isNum(rec) ? rec : DEMO_FUEL_FRAC
             : null;
       if (name === "range")
-        return isNum(this.rangeKm) ? this.rangeKm : demo ? DEMO_RANGE_KM : null;
-      return isNum(this.ambient) ? this.ambient : demo ? DEMO_AMBIENT_C : null;
+        return isNum(this.rangeKm) ? this.rangeKm : demo ? (isNum(rec) ? rec : DEMO_RANGE_KM) : null;
+      return isNum(this.ambient) ? this.ambient : demo ? (isNum(rec) ? rec : DEMO_AMBIENT_C) : null;
     }
     if (name === "torquePct" || name === "powerPct") {
       // the car's own sport display % while it sends one, else from the crank torque and app.json
@@ -318,8 +322,9 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
       return this.boostFes;
     if (isNum(this.boostDme) && now - this.boostDmeAt < FRESH_MS)
       return this.boostDme;
-    // the demo drive: made up from the throttle, building from 1500 to 3500 rpm (up to 1.3 bar)
     const data = this.car.data();
+    if (data.demo && isNum(data.boost)) return data.boost; // a recorded demo drive's
+    // the demo drive: made up from the throttle, building from 1500 to 3500 rpm (up to 1.3 bar)
     if (data.demo && isNum(data.throttle) && isNum(data.rpm))
       return (
         Math.max(0, data.throttle) *
@@ -403,6 +408,7 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
   _brake() {
     if (this.brakeOn !== null) return this.brakeOn;
     const data = this.car.data();
+    if (data.demo && (data.brake === 0 || data.brake === 1)) return data.brake === 1; // a recorded demo drive's
     return !!data.demo && isNum(data.gLong) && data.gLong < DEMO_BRAKE_G;
   },
 
@@ -457,6 +463,7 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
   _volt12() {
     if (isNum(this.volt12)) return this.volt12;
     const data = this.car.data();
+    if (data.demo && isNum(data.volt12)) return data.volt12; // a recorded demo drive's
     return data.demo
       ? isNum(data.rpm) && data.rpm > DEMO_RUNNING_RPM
         ? DEMO_VOLT_RUNNING

@@ -58,7 +58,9 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
     // the car's last report, kept until the next: the car sends the indicators when they change, so a signal on for more
     // than a few seconds is still on (a 5 s timeout dropped it, and Miku's close-up turned back to straight ahead)
     let turn = this.turn;
-    if (turn === null && this.car.data().demo)
+    const rec = this.car.data();
+    if (turn === null && rec.demo && typeof rec.turn === "string") turn = rec.turn; // a recorded demo drive's
+    else if (turn === null && rec.demo)
       turn =
         Math.floor(now / DEMO_TURN_MS) % DEMO_TURN_PHASES === 1
           ? "L"
@@ -78,7 +80,9 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
     // the car's last report, kept until the next: the car sends the indicators when they change, so a signal on for more
     // than a few seconds is still on (a 5 s timeout dropped it, and Miku's close-up turned back to straight ahead)
     let turn = this.turn;
-    if (turn === null && this.car.data().demo)
+    const rec = this.car.data();
+    if (turn === null && rec.demo && typeof rec.turn === "string") turn = rec.turn; // a recorded demo drive's
+    else if (turn === null && rec.demo)
       turn =
         Math.floor(now / DEMO_TURN_MS) % DEMO_TURN_PHASES === 1 ? "L" : "";
     return (

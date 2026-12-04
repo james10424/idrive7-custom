@@ -827,6 +827,12 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
       snapshot = null;
     };
     this.car.setRedline(this.setting("redline"));
+    // a recorded drive as the demo drive (hud/drives/demo.json, tools/drive_demo.js), else the kit's made-up one
+    const drive = require("../hud_data").json("drives/demo.json");
+    if (drive && Array.isArray(drive.rows) && drive.rows.length > 1 && this.car.setReplay) {
+      this.car.setReplay(drive);
+      this.log.info("demo drive: recorded " + (drive.start || "") + ", " + Math.round(drive.rows[drive.rows.length - 1][0] / 1000) + " s");
+    }
     this.score = new ShiftScore(
       this.car,
       () => ({
