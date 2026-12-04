@@ -142,6 +142,11 @@ const TZ_MIN_H = -12,
  * @property {string} doorsLine the last doors logged
  * @property {Record<string, string>} [ccmLines] each Check Control field's last value logged
  * @property {boolean} [ccmOpen] the window for BMW's pop-ups is open (config.checkControlWindow)
+ * @property {?number} [hudKmh] the speed BMW's HUD shows, km/h (functionalLibraryData)
+ * @property {?number} [hudMph] the same in mph
+ * @property {?number} [hudOver] BMW's speedometer's overread at its last reading, km/h (shown minus true)
+ * @property {number} [hudSpeedLogAt] when the HUD speed was last logged
+ * @property {number} [hudKmhLogged] the HUD speed last logged
  * @property {number[]} [ccmFor] the new Check Control numbers the pop-up window last opened for
  * @property {number[]} [ccmListed] the Check Control numbers in the cluster's list at its last update
  * @property {?NodeJS.Timeout} [ccmTimer] closes the pop-up window checkControlSeconds after a lasting message

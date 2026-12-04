@@ -563,6 +563,14 @@ setInterval(() => {
   stub.feed("de.bmw.infotainment.vehicle.Vehicle2", "statusCarSpeed2", {
     speedVehicleCentreOfGravity: raw("speed", num("speed", 0)),
   });
+  // BMW's HUD speed (functionalLibraryData speed, whole km/h and mph) reads over the true speed, as a speedometer
+  // must: made up here as 2 % + 1.5 km/h (only while the assist switch sends nothing, so as not to fight it)
+  if (assist === null) {
+    const shown = Math.floor(num("speed", 0) * 1.02 + (num("speed", 0) > 0 ? 1.5 : 0));
+    stub.feed("de.bmw.infotainment.displaydataserver.DisplayDataServer", "functionalLibraryData", {
+      speed: { kmH: shown, mlsH: Math.floor(shown * 0.621371) },
+    });
+  }
   stub.feed(
     "de.bmw.infotainment.vehicle.CDS2",
     "statusLongitudinalAccelerationMassCenter",

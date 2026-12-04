@@ -183,6 +183,11 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
    */
   _raw(name) {
     if (name === "boost") return this._boost();
+    // the speed as BMW's speedometer and HUD show it: the true speed plus their last overread (assist.js _onHudSpeed)
+    if (name === "speedShown") {
+      const speed = this.car.data().speed;
+      return isNum(speed) && isNum(this.hudOver) && speed > 0 ? speed + this.hudOver : speed;
+    }
     if (name === "rpm" && isNum(this.rpmF)) return this.rpmF;
     if (name === "fuel" || name === "range" || name === "ambient") {
       // the kit's demo drive has none of these: made-up but steady values while it runs
@@ -292,7 +297,7 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
       const rpm = this._raw("rpm");
       return isNum(rpm) ? rpm / 1000 : null;
     }
-    const speed = this._raw("speed");
+    const speed = this._raw("speedShown");
     if (!isNum(speed)) return null;
     const usUnits = this._us("speed");
     return (

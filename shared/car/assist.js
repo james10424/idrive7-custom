@@ -26,9 +26,43 @@ const REL_JUMP_KMH = 100; // the gap's rate past this is another car ahead (one 
 const REL_STEP_KMH_S = 50; // the gap's rate changing faster than this a second is another car ahead too (two cars braking hard change it ~70)
 const CLOSING_KMH = 10; // config.acc.closingKmh when unset
 const GAP2_UNAVAILABLE = 255; // GapVehicleDrivingAhead's gap: the catalog's default, no data (a car without the sensor)
+const HUD_SPEED_NONE = 1000; // functionalLibraryData speed at or above this: not a speed
+const HUD_SPEED_LOG_MS = 30000; // the HUD speed's log line, at most this often
+/** @type {(kmh: number) => number} the most a speedometer reads over at this true speed (km/h) */
+const HUD_OVERREAD_MAX = (kmh) => 3 + kmh * 0.1;
 const SENSOR_FRESH_MS = 5000; // the distance sensor counts as there this long after its last message
 
 module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
+  /**
+   * The speed BMW's HUD and speedometer show (functionalLibraryData speed, whole km/h and mph): a little above the
+   * car's true speed (Vehicle2 statusCarSpeed2), as speedometers must read. Ours read 1 or 2 below BMW's (Dec 4
+   * 2026). Each reading's overread (shown minus true, km/h) is kept, so _raw("speedShown") is the true speed plus it:
+   * as smooth as the true speed, and matching BMW's digits. An overread outside 0..HUD_OVERREAD_MAX (a stale or bad
+   * reading) is dropped. Logged every HUD_SPEED_LOG_MS while it changes, to check on the car.
+   * @param {*} speed
+   * @returns {void}
+   */
+  _onHudSpeed(speed) {
+    const kmh = speed && speed.kmH,
+      mph = speed && speed.mlsH;
+    if (!isNum(kmh) || kmh >= HUD_SPEED_NONE) return;
+    const own = this.car.data().speed;
+    if (!isNum(own)) return;
+    const over = kmh - own;
+    this.hudKmh = kmh;
+    this.hudMph = isNum(mph) && mph < HUD_SPEED_NONE ? mph : null;
+    this.hudOver = over >= -1 && over <= HUD_OVERREAD_MAX(own) ? Math.max(0, over) : this.hudOver;
+    const now = Date.now();
+    if (now - (this.hudSpeedLogAt || 0) >= HUD_SPEED_LOG_MS && kmh !== this.hudKmhLogged) {
+      this.hudSpeedLogAt = now;
+      this.hudKmhLogged = kmh;
+      this.log.info(
+        "HUD speed " + JSON.stringify(speed) + ", true " + own.toFixed(1) + " km/h, overread " +
+          (isNum(this.hudOver) ? this.hudOver.toFixed(1) : "none"),
+      );
+    }
+  },
+
   /**
    * functionalLibraryData: BMW's HUD shows its driver assistance block while it has the assist symbol (ldmSym
    * with a colour), the ACC car or distance bars, or a lit (not grey) lane-assist wheel.
@@ -37,6 +71,7 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
    */
   _onAssist(msg) {
     if (!msg || typeof msg !== "object") return;
+    this._onHudSpeed(msg.speed);
     const acc = msg.activeCruiseControl || {},
       sta = msg.trafficJamAssist || {};
     const sym = enumNum(msg.ldmSym, LDM_SYM),

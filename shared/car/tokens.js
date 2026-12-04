@@ -83,6 +83,19 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
   },
 
   /**
+   * Whole speed digits from the shown speed (km/h): BMW's own number (functionalLibraryData kmH or mlsH) while ours is
+   * within 1 of it, else ours floored. Never below 0.
+   * @param {number} kmh _raw("speedShown")
+   * @param {boolean} mph in mph
+   * @returns {number}
+   */
+  _speedDigits(kmh, mph) {
+    const value = Math.max(0, mph ? kmh * MI_PER_KM : kmh),
+      bmw = mph ? this.hudMph : this.hudKmh;
+    return isNum(bmw) && Math.abs(value - bmw) < 1 ? bmw : Math.floor(value);
+  },
+
+  /**
    * A text template with its {{tokens}} filled in.
    * @param {unknown} template its text (anything else as String() writes it)
    * @returns {string}
@@ -261,21 +274,18 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
         const setSpeed = this._acc("set");
         return isNum(setSpeed) ? String(Math.round(setSpeed)) : "--";
       }
-      // speed digits floor as BMW's own do (rounding read 1 higher from x.5 up): whole km/h or mph passed
+      // speed digits as BMW's: the true speed plus the speedometer's overread (speedShown), floored as BMW's own
+      // (rounding read 1 higher from x.5 up); BMW's own whole number while ours is within 1 of it
       case "speed": {
-        const speed = this._raw("speed");
-        return isNum(speed)
-          ? String(Math.floor(Math.max(0, usSpeed ? speed * MI_PER_KM : speed)))
-          : "--";
+        const speed = this._raw("speedShown");
+        return isNum(speed) ? String(this._speedDigits(speed, usSpeed)) : "--";
       }
       case "u:speed":
         return usSpeed ? "MPH" : "KM/H";
       case "mph": {
-        const speed = this._raw("speed");
-        return isNum(speed)
-          ? String(Math.floor(Math.max(0, speed) * MI_PER_KM))
-          : "--";
-      } // mph whatever the units (Grand National), floored as above
+        const speed = this._raw("speedShown");
+        return isNum(speed) ? String(this._speedDigits(speed, true)) : "--";
+      } // mph whatever the units (Grand National), as above
       case "oil":
       case "coolant": {
         const temp = this._raw(tok);

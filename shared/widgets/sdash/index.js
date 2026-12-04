@@ -193,7 +193,7 @@ module.exports = {
   update(hud, state, now, force) {
     const widget = state.w;
     const usUnits = hud._us("speed");
-    const speed = hud._raw("speed"),
+    const speed = hud._raw("speedShown"), // as BMW's speedometer reads
       rpm = hud._raw("rpm"),
       fuel = hud._raw("fuel"),
       oil = hud._raw("oil"),

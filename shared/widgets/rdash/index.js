@@ -265,7 +265,7 @@ module.exports = {
     /** @type {(value: number) => number} */
     const quantize = (value) =>
       Math.round(Math.min(1, Math.max(0, value)) * NEEDLE_STEPS) / NEEDLE_STEPS;
-    const speed = hud._raw("speed"),
+    const speed = hud._raw("speedShown"), // as BMW's speedometer reads
       rpm = hud._raw("rpm"),
       fuel = hud._raw("fuel"),
       max = widget.rpmMax || DEFAULT_RPM_MAX;
