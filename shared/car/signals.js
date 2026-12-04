@@ -142,6 +142,9 @@ const TZ_MIN_H = -12,
  * @property {string} doorsLine the last doors logged
  * @property {Record<string, string>} [ccmLines] each Check Control field's last value logged
  * @property {boolean} [ccmOpen] the window for BMW's pop-ups is open (config.checkControlWindow)
+ * @property {number[]} [ccmFor] the new Check Control numbers the pop-up window last opened for
+ * @property {number[]} [ccmListed] the Check Control numbers in the cluster's list at its last update
+ * @property {?NodeJS.Timeout} [ccmTimer] closes the pop-up window checkControlSeconds after a lasting message
  * @property {?number} volt12 V, the 12 V system from the engine unit, the last reading held
  * @property {number} volt12At
  * @property {boolean} needsVolt a shown widget uses volt12 (the engine unit is only asked then)
@@ -1129,9 +1132,12 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
 
   /**
    * The window for BMW's pop-ups (config.checkControlWindow [x, y, w, h], target px): a cut-out through every layer
-   * of the app's target (cluster-render 0.6.3) while the cluster's message list (KombiIF statusMenuCCMessage) holds
-   * a message. On the car a pop-up's number stays in it exactly as long as the pop-up shows (the drive-ready hint,
-   * 40, 10 s, twice, Nov 27 2026); 0 is none, 65534 an empty slot, 65535 not available.
+   * of the app's target (cluster-render 0.6.3) when a new message comes into the cluster's message list (KombiIF
+   * statusMenuCCMessage), until it leaves the list: a pop-up's number is listed while it pops up (the drive-ready hint,
+   * 40, 10 s, twice, Nov 27 2026). A lasting message (config.checkControlLasting) stays listed after its pop-up has
+   * gone (275 for the rest of the drive, Dec 4 2026, the window standing open over nothing), so for one of those the
+   * window closes after config.checkControlSeconds (12 s). Each number opens it once while it stays listed; one that
+   * leaves and comes back opens it again. 0 is none, 65534 an empty slot, 65535 not available.
    * @param {*} msg
    * @returns {void}
    */
@@ -1141,11 +1147,45 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
     const ids = [1, 2, 3]
       .map((i) => msg && msg["numberCheckControlMessage" + i])
       .filter((n) => isNum(n) && n > 0 && n < 65534);
-    const open = ids.length > 0;
+    /** @type {number[]} */
+    const before = this.ccmListed || [];
+    const fresh = ids.filter((n) => before.indexOf(n) < 0);
+    this.ccmListed = ids;
+    if (fresh.length) {
+      /** @type {number[]} */
+      const lasting = Array.isArray(this.config.checkControlLasting) ? this.config.checkControlLasting : [];
+      if (this.ccmTimer) clearTimeout(this.ccmTimer);
+      this.ccmTimer = null;
+      if (fresh.every((n) => lasting.indexOf(n) >= 0)) {
+        const secs = isNum(this.config.checkControlSeconds) ? this.config.checkControlSeconds : 12;
+        this.ccmTimer = setTimeout(() => {
+          this.ccmTimer = null;
+          this._ccmSet(false, "after " + secs + " s, message " + fresh.join(", ") + " stays listed");
+        }, secs * 1000);
+        if (this.ccmTimer.unref) this.ccmTimer.unref();
+      }
+      this.ccmFor = fresh;
+      this._ccmSet(true, "message " + fresh.join(", "));
+    } else if (this.ccmOpen && !(this.ccmFor || []).some((n) => ids.indexOf(n) >= 0)) {
+      // the message it opened for has left the list: its pop-up is gone
+      if (this.ccmTimer) clearTimeout(this.ccmTimer);
+      this.ccmTimer = null;
+      this._ccmSet(false, "");
+    }
+  },
+
+  /**
+   * Opens or closes the pop-up window, logged once per change.
+   * @param {boolean} open
+   * @param {string} why
+   * @returns {void}
+   */
+  _ccmSet(open, why) {
     if (open === !!this.ccmOpen) return;
+    const win = this.config.checkControlWindow;
     this.ccmOpen = open;
     this.client.cutout(this.target, open ? { x: win[0], y: win[1], w: win[2], h: win[3] } : null);
-    this.log.info("check control window " + (open ? "open (message " + ids.join(", ") + ")" : "closed"));
+    this.log.info("check control window " + (open ? "open" : "closed") + (why ? " (" + why + ")" : ""));
   },
 
   /**
