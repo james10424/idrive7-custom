@@ -135,9 +135,9 @@ ssh "$CAR" "
     echo '-- configured connections (names and peers only)'
     cat /etc/ipsec.conf /etc/swanctl/swanctl.conf /etc/swanctl/conf.d/*.conf 2>/dev/null |
         grep -E '^ *conn |^ *[a-zA-Z0-9_-]+ *\\{|remote_addrs|local_addrs|left *=|right *=|auto *=|dpd' | head -60
-    echo '-- addresses, and one ping each to the tunnel peers'
+    echo '-- addresses, and one ping each to the tunnel peers (from charon's connection list)'
     ip -4 -o addr 2>/dev/null | grep 160.48 | head
-    for p in \$(journalctl -t charon --since '-1d' --no-pager 2>/dev/null | grep -o -E 'to 160\\.48\\.[0-9.]+' | sort -u | cut -c4-); do
+    for p in \$( (ipsec statusall 2>/dev/null; swanctl --list-conns 2>/dev/null) | grep -o -E '\\.\\.\\.160\\.48\\.[0-9.]+' | sort -u | cut -c4-); do
         ping -c 1 -W 1 \"\$p\" >/dev/null 2>&1 && echo \"\$p answers\" || echo \"\$p no answer\"
     done
     echo '-- charon, the last hour (packet lines left out)'
