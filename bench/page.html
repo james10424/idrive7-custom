@@ -125,6 +125,7 @@
       <h2>Vehicle signals</h2>
       <div class="seg"><button id="mDemo" class="on">Demo drive</button><button id="mManual">Manual</button></div>
       <div class="seg" id="scenarios" title="Scenarios (Manual): the speed, its g, the revs and the gear move over time; the indicator cycle runs alongside either, until Stop"><button data-s="accel">0 → 100 km/h in 10 s</button><button data-s="decel">100 → 0 km/h in 10 s</button><button data-s="turns">Indicators OFF / LEFT / RIGHT, 5 s each</button><button data-s="stop">Stop</button></div>
+      <div class="seg" id="driveEvents" title="The recorded drive's key events (apps/custom_cluster/hud/drives/demo.json, tools/drive_demo.js), replayed once in Manual: speed, revs, gear, g, boost, temperatures, fuel, the indicators, brake lights and selector as recorded; Stop ends one"></div>
       <div class="seg" id="drive" title="The drive mode buttons: FES statusFESVehicleDynamicSwitchHMI"><button data-v="" class="on">Mode not sent</button><button data-v="4">COMFORT</button><button data-v="1">SPORT</button><button data-v="2">SPORT+</button><button data-v="7">ECO PRO</button></div>
       <div class="seg" id="nav" title="Route guidance: navigation.guiding.Guidance guidanceState"><button data-v="" class="on">Guidance not sent</button><button data-v="ACTIVE">GUIDING</button><button data-v="INACTIVE">NO ROUTE</button></div>
       <div class="seg" id="assist" title="BMW's HUD driver assistance block: DisplayDataServer functionalLibraryData"><button data-v="" class="on">Assist not sent</button><button data-v="acc">ACC ON</button><button data-v="off">ACC OFF</button><button data-v="noradar" title="A car without the distance sensor: ACC off, GapVehicleDrivingAhead gap 255 (no data), FUNKTION_NICHT_VERFUEGBAR">No radar</button></div>
@@ -1044,8 +1045,52 @@
     carSwitch('turn', sides[0]);
     turnTimer = setInterval(() => { i = (i + 1) % sides.length; carSwitch('turn', sides[i]); }, TURN_EVERY_MS);
   }
+  // the recorded drive's key events (GET /drive-demo): each replays its stretch once through the manual signals and the
+  // car switches, row by row at its own times
+  let eventTimer = null;
+  const DEMO_TANK_L = 59;   // the recording's fuel is a share of the tank: the M340i's it was recorded in
+  const TURN_SW = { L: 'left', R: 'right', LR: 'hazard', '': 'off' };
+  function stopEvent() {
+    clearInterval(eventTimer); eventTimer = null;
+    document.querySelectorAll('#driveEvents button').forEach((other) => other.classList.remove('on'));
+  }
+  fetch('/drive-demo').then((r) => (r.ok ? r.json() : null)).then((demo) => {
+    if (!demo || !Array.isArray(demo.events) || !demo.events.length) return;
+    const ix = {}; demo.fields.forEach((name, i) => (ix[name] = i));
+    const box = document.getElementById('driveEvents');
+    demo.events.forEach((ev, n) => {
+      const button = document.createElement('button');
+      button.textContent = ev.name; button.title = (ev.from / 1000).toFixed(0) + '..' + (ev.to / 1000).toFixed(0) + ' s into the recorded drive';
+      button.onclick = () => {
+        clearInterval(rampTimer); rampTimer = null; stopEvent();
+        if (mode !== 'manual') setMode('manual');
+        button.classList.add('on');
+        const rows = demo.rows.filter((r) => r[0] >= ev.from && r[0] <= ev.to);
+        const t0 = performance.now(), last = {};
+        let i = 0;
+        const sw = (k, v) => { if (v !== undefined && last[k] !== v) { last[k] = v; carSwitch(k, v); } };
+        eventTimer = setInterval(() => {
+          const t = ev.from + performance.now() - t0;
+          while (i < rows.length - 1 && rows[i + 1][0] <= t) i++;
+          const r = rows[i], get = (k) => r[ix[k]];
+          const vals = {};
+          [['speed', 0], ['rpm', 0], ['gLong', 2], ['gLat', 2], ['boost', 2], ['oil', 0], ['coolant', 0], ['range', 0], ['ambient', 0]]
+            .forEach(([k, d]) => { const v = get(k); if (typeof v === 'number') vals[k] = v.toFixed(d); });
+          const gear = get('gear'); if (typeof gear === 'number') vals.gear = Math.max(0, gear);
+          if (typeof get('fuel') === 'number') vals.fuelL = Math.round(get('fuel') * DEMO_TANK_L);
+          setSignals(vals); pushSignals();
+          if (typeof get('turn') === 'string') sw('turn', TURN_SW[get('turn')]);
+          if (get('brake') === 0 || get('brake') === 1) sw('brakeLights', get('brake') ? 'on' : 'off');
+          const stage = get('stage'); if (typeof stage === 'string') sw('selector', stage === 'D' ? '' : stage);
+          if (t >= ev.to) stopEvent();
+        }, SCENARIO_TICK_MS);
+      };
+      box.appendChild(button);
+    });
+  }).catch(() => {});
   document.querySelectorAll('#scenarios button').forEach((button) => button.onclick = () => {
     const which = button.dataset.s;
+    if (which === 'accel' || which === 'decel' || which === 'stop') stopEvent();
     if (which === 'accel') speedRamp(0, SCENARIO_KMH);
     else if (which === 'decel') speedRamp(SCENARIO_KMH, 0);
     else if (which === 'turns') turnCycle();

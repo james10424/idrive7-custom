@@ -831,7 +831,10 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
     const drive = require("../hud_data").json("drives/demo.json");
     if (drive && Array.isArray(drive.rows) && drive.rows.length > 1 && this.car.setReplay) {
       this.car.setReplay(drive);
-      this.log.info("demo drive: recorded " + (drive.start || "") + ", " + Math.round(drive.rows[drive.rows.length - 1][0] / 1000) + " s");
+      this.log.info(
+        "demo drive: recorded, " + Math.round(drive.rows[drive.rows.length - 1][0] / 1000) + " s, " +
+          (drive.events || []).length + " events",
+      );
     }
     this.score = new ShiftScore(
       this.car,

@@ -1533,6 +1533,16 @@ const web = http.createServer(async (req, res) => {
     });
     return fs.createReadStream(path.join(__dirname, "page.html")).pipe(res);
   }
+  // the recorded demo drive and its key events (tools/drive_demo.js), for the page's event replays
+  if (req.method === "GET" && url === "/drive-demo") {
+    const file = path.join(__dirname, "..", "apps", "custom_cluster", "hud", "drives", "demo.json");
+    if (!fs.existsSync(file)) {
+      res.writeHead(404, { "content-type": "application/json" });
+      return res.end("{}");
+    }
+    res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+    return fs.createReadStream(file).pipe(res);
+  }
   if (req.method === "GET" && url === "/px") {
     /** @type {Record<string, string>} */
     const query = {};
