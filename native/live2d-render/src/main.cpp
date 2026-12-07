@@ -7,10 +7,13 @@
  *   live2d-render [--socket PATH] [--sdk DIR] [--state DIR] [--cluster-socket PATH]
  *                 [--software] [--stdout] [--idle-exit S] [--display-wait S]
  *
- * --display-wait (30): no frames until the KOMBI's display service has been up
- * this long (cluster-render's status), counted again after it goes away; 0 off.
- * At a car start the KOMBI took her scene and then hung 10 s into her frames,
- * taking its link to the head unit down with it (Nov 15 2026).
+ * --display-wait (120): no frames, and her layer hidden, until the KOMBI's
+ * display service has been up this long (cluster-render's status), counted
+ * again after it goes away; 0 off. At a car start the KOMBI took her scene and
+ * then hung 10 s into her frames, taking its link to the head unit down with
+ * it (Nov 15 2026); with 30 s it still went 1 to 30 s after her frames began,
+ * only ever in the first minute (Dec 3 to 7 2026). The app is told when her
+ * frames start and stop ("drawing"), so it can show something else meanwhile.
  *
  * --software draws with Mesa's software renderer and --stdout writes the 4:2:0
  * frames to stdout instead of cluster-render: for trying it off the car. */
@@ -134,7 +137,7 @@ struct Options {
     std::string cluster_socket = cr::kDefaultSocket;
     bool software = false, to_stdout = false, check = false;
     int idle_exit_s = 60;
-    int display_wait_s = 30;
+    int display_wait_s = 120;
 };
 
 class Service {
@@ -164,7 +167,8 @@ private:
     bool wind_told_ = false;              /* "the glue has no wind" logged */
     uint32_t ref_ = 0;
     cr::LayerOptions lo_;
-    bool visible_ = true;
+    bool visible_ = true;   /* the app's show / hide */
+    bool shown_ = false;    /* her layer visible and her frames going: visible_ and the display ready */
     /* the KOMBI's display service: up since (-1 not up), and its status asked or answered last */
     /* kNotUp: not up. A time, not a sign: up longer than this process's clock has run is below 0 */
     static const int64_t kNotUp = INT64_MIN, kLongAgo = INT64_MIN / 2;
@@ -192,6 +196,7 @@ private:
     bool collect(double now);
     void stats(int64_t now);
     bool display_ready(int64_t now);
+    void apply_shown(bool on);
 };
 
 void Service::send(const std::string &json)
@@ -226,6 +231,8 @@ void Service::close_model()
 {
     if (cr_ && ref_) cr_->drop(ref_);
     ref_ = 0;
+    if (shown_) send(cr::json_object({{"t", "\"drawing\""}, {"on", "0"}}));
+    shown_ = false;
     if (gpu_) gpu_->atlas_drop();
     if (model_) glue_.close(model_);
     model_ = nullptr;
@@ -316,7 +323,7 @@ void Service::open_model(const cr::Json &m)
         lo_.z = r.z;
         lo_.w = r.w;
         lo_.h = r.h;
-        lo_.visible = r.visible;
+        lo_.visible = false;   /* shown once the display is ready (apply_shown) */
         cr::VideoOptions vo;
         vo.w = r.w;
         vo.h = r.h;
@@ -394,10 +401,7 @@ void Service::handle(const std::string &line)
     if (t == "show" || t == "hide") {
         visible_ = t == "show";
         if (visible_) next_ = now_fms();
-        if (cr_ && ref_) {
-            lo_.visible = visible_;
-            cr_->set(ref_, lo_);
-        }
+        apply_shown(model_ && visible_ && display_ready(now_ms()));
         return;
     }
     if (t == "move") {
@@ -617,6 +621,19 @@ bool Service::display_ready(int64_t now)
     return ready;
 }
 
+/* Her layer shows only while her frames go (the app's show and the display ready), and the app is told
+ * ("drawing", on 1 / 0) so it can show something else while she waits. */
+void Service::apply_shown(bool on)
+{
+    if (on == shown_) return;
+    shown_ = on;
+    if (cr_ && ref_) {
+        lo_.visible = on;
+        cr_->set(ref_, lo_);
+    }
+    send(cr::json_object({{"t", "\"drawing\""}, {"on", on ? "1" : "0"}}));
+}
+
 int Service::run(int listen_fd, bool activated)
 {
     guard_.start();
@@ -671,6 +688,7 @@ int Service::run(int listen_fd, bool activated)
             }
         }
         if (cr_) cr_->poll(now_ms());
+        if (model_) apply_shown(visible_ && display_ready(now_ms()));
         if (model_ && visible_ && !display_ready(now_ms())) {
             next_ = now_fms();
             stats_at_ = now_ms();   /* no stats while she waits */

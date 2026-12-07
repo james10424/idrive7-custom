@@ -24,6 +24,7 @@ const { eyeClosure, blinkOf, MIKU_BLINK_MS } = require("./blink");
  * @property {number[]} [zoomVals] the close-up layer's u_zoom, last sent
  * @property {number} [clockAt] when the close-up's u_clock last went up (ms)
  * @property {boolean} [blanked] (the close-up layer) told to draw nothing after a refusal
+ * @property {boolean} [liveHidden] ("untilLive") hidden while live Miku draws
  * @property {boolean} [only] (the standing layer) her bake is close-up only: it runs her and draws nothing
  * @property {number} [shownAt] (the standing layer, close-up only) when the close-up layer was last shown (ms; 0: not shown)
  * @property {number[]} [pkSent] (the standing layer, close-up only) the close-up layer's u_pk, last sent
@@ -506,6 +507,16 @@ module.exports = {
    * @param {boolean} force
    */
   update(hud, state, now, force) {
+    // "untilLive": the layout's live Miku (miku_live) is drawing, so this baked one steps aside until she stops
+    if (state.w.untilLive) {
+      const hide = !!hud.liveDrawing;
+      if (hide !== !!state.liveHidden) {
+        state.liveHidden = hide;
+        state.c.set(state.ref, { visible: !hide });
+        if (!isClose(state.w)) hud.log.info("miku: the baked Miku " + (hide ? "hidden, live Miku is drawing" : "shown until live Miku draws"));
+      }
+      if (hide && !force) return;
+    }
     if (isClose(state.w)) {
       if (force) state.c.uniform(state.ref, "u_zoom", zoomNow(hud));
       return;

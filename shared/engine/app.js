@@ -73,6 +73,7 @@
  * Any widget: "toggle": "<bool setting>" hides it when that setting is off, "!<setting>" when it is on,
  * "<choice setting>=<value>" shows it only while that choice is picked (also with "!");
  * "themes": [...] shows it only in those themes.
+ * "untilLive": true (the baked Miku, widgets/miku) hides it while the layout's live Miku (miku_live) is drawing.
  *
  * Never throws out of a timer or event: the kit turns an uncaught exception into an
  * app exit, and on the car a second unexpected exit uninstalls the app.
@@ -357,6 +358,7 @@ class HudApp {
     this.flash = false;
     /** @type {?string} */
     this.problem = null; // why nothing shows (a bad layout), for the status line
+    this.liveDrawing = false; // the layout's live Miku (miku_live) drawing: the baked one's "untilLive" layers step aside
     /** @type {?import("./backdrop").Backdrop} a layout's baked backdrop (engine/backdrop.js), null without one */
     this.backdrop = null;
     /** @type {Array<(text: string, detail: string) => void>} */

@@ -1,11 +1,40 @@
 {
  "schemaVersion": 2,
  "name": "Miku Live2D",
- "_about": "Miku's close-up drawn live: live2d-render (native/live2d-render) draws her Live2D model on the head unit's GPU at the Miku Live2D frame rate setting (20 fps unless changed), as a video layer of its own in the visible window's bottom right, from Miku Bake's close-up's left edge (x 356, past BMW's speed) to the window's right edge (680), framed (frame) so her bow and twin tails fit; the miku_live widget runs her as Miku Bake's close-up does (leaning with the car, blushing with her hands on her cheeks and playing her idle loop when stopped, turning her head toward the indicator, the recorded blink) and sends her Cubism parameter values, from her pose file bundled with the app (pose: made from RetrynowMiku's close-up bake config by tools/live2d_bake/live_pose.js; parameter values only). Needs live2d-render with its Cubism SDK copied to the head unit and her model at the path below, textures shrunk to 1024 px (scripts/deploy.sh --miku-live); the model stays out of this repo. Without them nothing is drawn and the status row says why. Modes: cruise keeps her; nav and cruiseNav draw nothing, as Miku Bake.",
+ "_about": "Miku's close-up drawn live: live2d-render (native/live2d-render) draws her Live2D model on the head unit's GPU at the Miku Live2D frame rate setting (20 fps unless changed), as a video layer of its own in the visible window's bottom right, from Miku Bake's close-up's left edge (x 356, past BMW's speed) to the window's right edge (680), framed (frame) so her bow and twin tails fit; the miku_live widget runs her as Miku Bake's close-up does (leaning with the car, blushing with her hands on her cheeks and playing her idle loop when stopped, turning her head toward the indicator, the recorded blink) and sends her Cubism parameter values, from her pose file bundled with the app (pose: made from RetrynowMiku's close-up bake config by tools/live2d_bake/live_pose.js; parameter values only). Needs live2d-render with its Cubism SDK copied to the head unit and her model at the path below, textures shrunk to 1024 px (scripts/deploy.sh --miku-live); the model stays out of this repo. Without them nothing is drawn and the status row says why. Modes: cruise keeps her; nav and cruiseNav draw nothing, as Miku Bake. Until live2d-render draws her (it waits until the KOMBI's display has been up 2 minutes: a Live2D stream into a KOMBI just up lost it, Dec 2026), the baked Miku stands in (Miku Bake's two widgets with \"untilLive\", from scripts/deploy.sh --miku; without her frames nothing shows meanwhile), and steps aside once live Miku draws.",
  "modes": [
   "cruise"
  ],
  "widgets": [
+  {
+   "id": "baked-girl",
+   "type": "miku",
+   "x": 356,
+   "y": 100,
+   "w": 249,
+   "h": 278,
+   "feet": [
+    480,
+    377
+   ],
+   "point": 60,
+   "balance": 50,
+   "untilLive": true
+  },
+  {
+   "id": "baked-girl-close",
+   "type": "miku",
+   "part": "close",
+   "x": 356,
+   "y": 100,
+   "w": 249,
+   "h": 278,
+   "feet": [
+    480,
+    377
+   ],
+   "untilLive": true
+  },
   {
    "id": "girl-live",
    "type": "miku_live",

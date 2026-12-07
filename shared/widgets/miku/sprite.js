@@ -299,7 +299,8 @@ function sprite(hud, widget, connIndex) {
     );
     return atlas;
   } catch (err) {
-    hud.problem = "Miku: " + err.message;
+    // a stand-in until live Miku draws ("untilLive") says nothing on the status row: live Miku is the layout's own
+    if (!widget.untilLive) hud.problem = "Miku: " + err.message;
     hud.log.warn('widget "' + widget.id + '": ' + err.message);
     return null;
   }

@@ -161,6 +161,7 @@ live2d-render to the app:
 | `error` | `op`, `reason`: an `open` refused (the reason says why: no SDK, the crash guard, a model that won't load), or a message it couldn't read |
 | `unknown` | `ids` a `p` named that the model hasn't (each once) |
 | `layer` | `state`, `reason`: the video layer's, from cluster-render |
+| `drawing` | `on` (1 / 0): her frames have started (her layer shown) or stopped (the KOMBI's display not up long enough, she's hidden, or the model gone). Since 0.1.14: an app can show something else while she waits |
 | `stats` | every 5 s while drawing: `fps`, `update`, `draw` (handing the frame to the GPU), `read` (collecting the last one) (ms a frame), `busy` (% of the frame's time, the CPU's) |
 
 ## Waiting for the KOMBI
@@ -173,15 +174,17 @@ the car slept. Picked a minute into a drive, she ran without trouble. The
 KOMBI's display service answers well before it can take a steady video
 stream, it seems.
 
-So live2d-render sends no frames until the KOMBI's display service has been up
-for 30 s (`--display-wait S`, 0 off). It asks cluster-render's status every
+So live2d-render sends no frames, and keeps her layer hidden, until the KOMBI's
+display service has been up for 120 s (`--display-wait S`, 0 off; 30 s before
+0.1.14, which still lost the KOMBI 1 to 30 s after her frames began, always in
+a drive's first minute, Dec 3 to 7 2026). It asks cluster-render's status every
 second while a model is open (its `dcsm: ... available for N s` line) and
-counts the 30 s again whenever the display goes away, so a KOMBI restart
+counts the wait again whenever the display goes away, so a KOMBI restart
 mid-drive is waited out too. The model opens meanwhile; at a car start she
-shows about 30 s after the KOMBI comes up. With no display line in the status
-(a bench's cluster-render) it doesn't wait; with no answer at all, it draws
-after 10 s. Tried off the car against a fake display service that comes up and
-goes away (Docker, Mesa's software renderer); not yet on the car.
+shows about 2 minutes after the KOMBI comes up, and the app gets `drawing`
+`on` 1 then (Custom HUD shows the baked Miku until it does). With no display
+line in the status (a bench's cluster-render) it doesn't wait; with no answer
+at all, it draws after 10 s.
 
 ## If the head unit restarted
 

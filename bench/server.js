@@ -147,6 +147,7 @@ const TOTAL_LAYERS = 96,
 const MIB = 1024 * 1024;
 const DEFAULT_PIXEL_MIB = 32; // the fork's pixel_mib
 const PIXEL_COPIES = 2; // each image counted twice
+const BENCH_STARTED = Date.now(); // BENCH_DISPLAY_UP: the fake display service is up from here
 const PIXEL_BYTES =
   (process.env.BENCH_PIXEL_MIB === undefined
     ? DEFAULT_PIXEL_MIB
@@ -1019,7 +1020,12 @@ const renderServer = net.createServer((sock) => {
             " over it, pixel memory " +
             mib(pixelBytes()) +
             " of " +
-            (PIXEL_BYTES ? mib(PIXEL_BYTES) : "unlimited"),
+            (PIXEL_BYTES ? mib(PIXEL_BYTES) : "unlimited") +
+            // BENCH_DISPLAY_UP=1: a car's display service line, up since the bench started, so live2d-render waits
+            // for the KOMBI as on the car (its --display-wait); without it, it draws at once
+            (process.env.BENCH_DISPLAY_UP
+              ? "\ndcsm: Dcsm2 available for " + Math.floor((Date.now() - BENCH_STARTED) / 1000) + " s"
+              : ""),
         });
         return;
       case "cutout": {

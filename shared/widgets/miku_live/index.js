@@ -25,6 +25,10 @@ const hudData = require("../../hud_data");
  * @property {?import("./pose").Rig} [rig] once live2d-render has opened the model (its defaults are the rest)
  * @property {Record<string, number>} [sent] the values live2d-render has
  * @property {string} [layer] the video layer's state, from cluster-render
+ * @property {boolean} [drawing] live2d-render's "drawing" (0.1.14 on): her frames going
+ * @property {boolean} [knowsDrawing] live2d-render sends "drawing"
+ * @property {number} [statsSeenAt] when stats last came (ms): an older live2d-render's sign she's drawing
+ * @property {number} [liveOnAt] when she was last seen drawing and shown (ms)
  * @property {number} [statsAt] when stats were last logged (ms)
  * @property {number} [lean] eased -1..1
  * @property {number} [gLatAvg] the lateral g eased over LEAN_LAT_TAU_MS, raw (the jolt's reference)
@@ -131,6 +135,10 @@ const TURN_BACK = 0.01; // her head this near straight counts as back from a tur
 const MAX_DT_MS = 500;
 const SEND_EPS = 0.002; // a value moving less than this isn't sent
 const STATS_LOG_MS = 60000;
+// hud.liveDrawing (the baked Miku's "untilLive" layers step aside while it's true): her frames going and her layer
+// shown, or so until LIVE_GONE_MS ago, so a short slot lock (BMW taking the HUD for under a second) doesn't swap her
+const LIVE_GONE_MS = 5000;
+const STATS_DRAWING_MS = 7000; // live2d-render before 0.1.14 (no "drawing"): her stats this recent mean she's drawing
 // While she isn't idling (driving: the idle loop plays only with the expressions on), a small wander so she isn't
 // still between leans: each parameter [amplitude, base Hz] a mix of three slow waves (the base, 1.73 and 2.91
 // times it, weights WANDER_MIX) with random phases, so it never repeats. Offsets from her pose, faded out as her
@@ -255,6 +263,21 @@ function loadFiles(hud, widget) {
   const config = rel ? hudData.json(rel) : {};
   if (!config || !config.close) throw new Error(rel ? "no poses in " + rel : '"pose": the pose file in hud/');
   return { config, exprFiles: config.expressions || {}, from: rel };
+}
+
+/**
+ * hud.liveDrawing: whether she's drawing on screen (live2d-render's "drawing", or an older one's recent stats, and her
+ * layer shown), held LIVE_GONE_MS after she stops. The baked Miku's "untilLive" layers show while it's false.
+ * @param {HudApp} hud
+ * @param {WidgetState & MikuLiveState} state
+ * @param {number} now
+ * @returns {void}
+ */
+function liveOn(hud, state, now) {
+  const live = state.live,
+    drawing = state.knowsDrawing ? !!state.drawing : !!state.statsSeenAt && now - state.statsSeenAt < STATS_DRAWING_MS;
+  if (live && live.connected && drawing && state.layer === "shown") state.liveOnAt = now;
+  hud.liveDrawing = !!state.liveOnAt && now - state.liveOnAt < LIVE_GONE_MS;
 }
 
 /**
@@ -534,18 +557,28 @@ module.exports = {
       }
       problem(hud, (m.op === "open" ? "" : m.op + ": ") + m.reason);
     });
+    live.on("drawing", (/** @type {*} */ m) => {
+      state.knowsDrawing = true;
+      const on = Number(m.on) === 1;
+      if (on !== !!state.drawing) hud.log.info("miku live2d: " + (on ? "drawing" : "waiting (not drawing)"));
+      state.drawing = on;
+      liveOn(hud, state, Date.now());
+    });
     live.on("layer", (/** @type {*} */ m) => {
       if (m.state !== state.layer) hud.log.info("miku live2d: layer " + m.state + (m.reason ? " (" + m.reason + ")" : ""));
       state.layer = m.state;
     });
     live.on("stats", (/** @type {*} */ m) => {
       const now = Date.now();
+      state.statsSeenAt = now;
       if (state.statsAt && now - state.statsAt < STATS_LOG_MS) return;
       state.statsAt = now;
       hud.log.info("miku live2d: " + m.fps + " fps, update " + m.update + " ms, draw " + m.draw + " ms, " + m.busy + "% of a frame");
     });
     live.on("disconnect", () => {
       state.rig = null;
+      state.drawing = false;
+      state.statsSeenAt = 0;
       problem(hud, "live2d-render stopped");
     });
     // not connected after a while: say why (not installed, not running)
@@ -573,6 +606,7 @@ module.exports = {
    * @param {boolean} force
    */
   update(hud, state, now, force) {
+    liveOn(hud, state, now);
     const live = state.live;
     if (!live || !live.connected || !state.rig) return;
     const values = compose(state.rig, drive(hud, state, now));
@@ -644,6 +678,7 @@ module.exports = {
   gone(hud, state) {
     if (state.live) state.live.close();
     state.live = null;
+    hud.liveDrawing = false;
   },
   /** for tests (pose_test.js, tools): her drive state and the open message */
   test: { drive, openMessage, glanceWeight, bob },
