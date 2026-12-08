@@ -161,7 +161,7 @@ Not yet checked on a car: the app folder path (from the Store's docs) and SSH as
 
 ## Miku Live2D's stand-in
 
-Miku Live2D (live2d-render) waits 2 minutes after the KOMBI comes up before she draws. Meanwhile the layout's `miku_loop` widget plays her idle loop, baked from live2d-render itself (`--bake`, in Docker as on the bench) with the poses Custom HUD sends when the car stands still: 159 frames at 20 fps (live Miku's default rate) over her 7.94 s idle, physics settled over two loops first so the loop closes, each her whole 324x278 picture 1:1, in four ETC2 atlases of 6 x 7 cells (14.0 MiB of pixel memory). It reacts to nothing. Live Miku starts her idle where the loop is, and on the move eases from it into her driving pose.
+Miku Live2D (live2d-render) waits 2 minutes after the KOMBI comes up before she draws. Meanwhile the layout's `miku_loop` widget plays her idle loop, baked from live2d-render itself (`--bake`, in Docker as on the bench) with the poses Custom HUD sends when the car stands still: 159 frames at 20 fps (live Miku's default rate) over her 7.94 s idle, physics settled over two loops first so the loop closes, each her whole 324x278 picture 1:1, in four ETC2 atlases of 6 x 7 cells (14.0 MiB of pixel memory). It reacts to nothing. Live Miku starts her idle where the loop is, and on the move eases from it into her driving pose. Its frames go up only if live Miku hasn't begun drawing 5 s after the HUD builds the layout, and once she draws they're dropped until the app starts again.
 
     node tools/live2d_bake/idle_loop.js [<out dir>]     (default bench/.data/custom_hud/miku-loop, the bench's)
     ./scripts/deploy.sh root@$CAR_IP --miku-loop bench/.data/custom_hud/miku-loop

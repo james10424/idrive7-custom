@@ -4,7 +4,11 @@
  * display service comes up). Live Miku's idle loop baked from live2d-render itself (tools/live2d_bake/idle_loop.js:
  * stopped, the expressions on, settled physics), played at the bake's rate in a loop and reacting to nothing. Its
  * clock is shared (hud.mikuLoopPhase), so live Miku starts her idle where the stand-in is and the handoff doesn't
- * jump. With "untilLive" it hides once live Miku is drawing (hud.liveDrawing) and shows again if she stops.
+ * jump. With "untilLive" its frames go up only once live Miku hasn't begun drawing LOAD_AFTER_MS after the layout is
+ * built (an app started with live2d-render's wait long over, as at speed, never uploads them), and once live Miku
+ * draws (hud.liveDrawing) the stand-in unloads, its layer and frames gone until the app starts again: she never needs
+ * it after that, and the KOMBI keeps none of it beside her video (on the car, Dec 8 2026, her video came out sheared
+ * with the 14 MiB of the stand-in's frames beside it).
  */
 const fs = require("fs");
 const path = require("path");
@@ -27,17 +31,23 @@ const path = require("path");
  * @property {?LoopInfo} [info]
  * @property {number} [frameSent] the frame the layer shows
  * @property {number} [atlasSent] its atlas (u_s goes with a change)
- * @property {boolean} [liveHidden] hidden while live Miku draws
+ * @property {boolean} [loaded] its frames up and bound, the layer shown
+ * @property {number} [builtAt] when the layer was made (ms)
  */
 
 const DOCS = `effect layer; Miku Live2D's stand-in until live Miku draws: her idle loop baked by tools/live2d_bake/idle_loop.js
 (from live2d-render, frames on the car in the app's data/miku-loop/ by scripts/deploy.sh --miku-loop; never in this
 repo), played in a loop at the widget's rect, reacting to nothing. "untilLive": true hides it while the layout's
-live Miku (miku_live) is drawing. Without the frames it draws nothing (logged)`;
+live Miku (miku_live) draws: its frames go up only if she hasn't begun 5 s after the layout is built, and once she
+draws it unloads until the app starts again. Without the frames it draws nothing (logged)`;
 
 const DIR = "miku-loop";
 const MAX_ATLASES = 4; // four textures in one layer held on the car (Custom HUD 0.1.35)
 const TICK_MS = 16; // the frame is checked this often (frames come every ~33 ms)
+// "untilLive": live Miku not drawing this long after the layout is built means live2d-render is waiting (it opens her
+// in ~1.3 s on the car and, past its wait, draws within ~0.5 s after), so the frames go up then
+const LOAD_AFTER_MS = 5000;
+const BLANK = Buffer.alloc(16); // a 4x4 etc2rgba block: the samplers' stand-in until the frames are up (never shown)
 const ETC2_MEM_BYTES = 1; // etc2rgba: a byte a pixel
 
 // GLSL ES 1.00: one of four atlases, the frame's cell picked by the app (u_f: atlas, cell's u0, v0, 1 when there)
@@ -132,26 +142,80 @@ function phaseOf(hud, info, now) {
   return (((now - h.mikuLoopT0) / 1000) % info.period + info.period) % info.period;
 }
 
+/**
+ * The frames up and bound, the layer shown; false (logged) when they can't be.
+ * @param {HudApp} hud
+ * @param {WidgetState & MikuLoopState} state
+ * @returns {boolean}
+ */
+function load(hud, state) {
+  const found = infoOf(hud, state.w);
+  let kept = null;
+  try {
+    kept = found && atlasesOf(hud, found, state.ci);
+  } catch (err) {
+    hud.log.warn('widget "' + state.w.id + '": ' + (err instanceof Error ? err.message : err));
+  }
+  if (!kept) {
+    state.info = null; // tried once; the next rebuild tries again
+    return false;
+  }
+  kept.refs.forEach((/** @type {number} */ ref, /** @type {number} */ a) => state.c.bind(state.ref, "u_a" + a, ref));
+  // a missing atlas's sampler reads the first (never picked)
+  for (let a = kept.refs.length; a < MAX_ATLASES; a++) state.c.bind(state.ref, "u_a" + a, kept.refs[0]);
+  state.c.set(state.ref, { visible: true });
+  state.loaded = true;
+  hud.pixelBytes += kept.bytes;
+  hud.log.info("miku: the stand-in shown until live Miku draws");
+  hud._statusSoon();
+  return true;
+}
+
+/**
+ * Live Miku is drawing: the stand-in's layer and frames go, and it isn't built again until the app starts again.
+ * @param {HudApp} hud
+ * @param {WidgetState & MikuLoopState} state
+ */
+function unload(hud, state) {
+  const h = /** @type {*} */ (hud);
+  if (h.mikuLoopDone) return;
+  h.mikuLoopDone = true;
+  if (state.timer) clearInterval(state.timer);
+  state.timer = null;
+  const key = state.ci + ":miku-loop",
+    kept = Map.prototype.get.call(hud.atlases, key),
+    blank = Map.prototype.get.call(hud.atlases, state.ci + ":miku-loop-blank");
+  state.c.drop(state.ref);
+  [kept, blank].forEach((set, i) => {
+    if (!set) return;
+    (set.refs || [set.ref]).forEach((/** @type {number} */ ref) => set.c.drop(ref));
+    Map.prototype.delete.call(hud.atlases, i ? state.ci + ":miku-loop-blank" : key);
+  });
+  if (kept && state.loaded) hud.pixelBytes = Math.max(0, hud.pixelBytes - kept.bytes);
+  hud.layerStates.delete(state.ci + ":" + state.ref);
+  hud.widgets.delete(state.w.id);
+  h.mikuLoopPhase = null;
+  hud.log.info(
+    "miku: the stand-in unloaded, live Miku is drawing" +
+      (state.loaded ? " (" + (kept.bytes / 1048576).toFixed(1) + " MiB freed)" : " (its frames never went up)") +
+      "; back when the app starts again",
+  );
+  hud._statusSoon();
+}
+
 module.exports = {
   type: "miku_loop",
   fields: [],
   docs: DOCS,
   /**
+   * The layer, without its frames (they go up in update when needed); none once the stand-in has unloaded this run.
    * @param {HudApp} hud
    * @param {Widget} widget
-   * @param {number} ci
    * @returns {?string}
    */
-  shader(hud, widget, ci) {
-    const found = infoOf(hud, widget);
-    if (!found) return null;
-    try {
-      atlasesOf(hud, found, ci);
-    } catch (err) {
-      hud.log.warn('widget "' + widget.id + '": ' + (err instanceof Error ? err.message : err));
-      return null;
-    }
-    return SHADER;
+  shader(hud, widget) {
+    if (/** @type {*} */ (hud).mikuLoopDone) return null;
+    return infoOf(hud, widget) ? SHADER : null;
   },
   shaders: { "miku stand-in": SHADER },
   /**
@@ -161,19 +225,28 @@ module.exports = {
    */
   create(hud, widget, state) {
     const found = infoOf(hud, widget);
-    const kept = found && hud.atlases.get(state.ci + ":miku-loop");
-    if (!found || !kept) return;
+    if (!found) return;
     state.info = found.info;
-    kept.refs.forEach((/** @type {number} */ ref, /** @type {number} */ a) => state.c.bind(state.ref, "u_a" + a, ref));
-    // a missing atlas's sampler reads the first (never picked)
-    for (let a = kept.refs.length; a < MAX_ATLASES; a++) state.c.bind(state.ref, "u_a" + a, kept.refs[0]);
+    state.builtAt = Date.now();
+    // hidden, its samplers on a blank block, until the frames are up
+    const key = state.ci + ":miku-loop-blank";
+    let blank = hud.atlases.get(key);
+    if (!blank) {
+      const ref = state.c.asset({ target: hud.target, format: "etc2rgba", w: 4, h: 4, sampling: "nearest" });
+      if (!ref) return;
+      state.c.pixels(ref, null, BLANK);
+      blank = { c: state.c, ci: state.ci, ref, bytes: BLANK.length };
+      hud.atlases.set(key, blank);
+    }
+    for (let a = 0; a < MAX_ATLASES; a++) state.c.bind(state.ref, "u_a" + a, blank.ref);
+    state.c.set(state.ref, { visible: false });
     // live Miku asks where the loop is, to start her idle there
     const info = found.info;
     /** @type {*} */ (hud).mikuLoopPhase = (/** @type {number} */ now) => phaseOf(hud, info, now);
     state.timer = setInterval(() => hud._guard("widget " + widget.id, () => hud._update(state, Date.now(), false)), TICK_MS);
   },
   /**
-   * The frame now, and hidden while live Miku draws ("untilLive").
+   * Its frames up when live Miku is waiting, the frame now, and unloaded once she draws ("untilLive").
    * @param {HudApp} hud
    * @param {WidgetState & MikuLoopState} state
    * @param {number} now
@@ -182,14 +255,15 @@ module.exports = {
   update(hud, state, now, force) {
     const info = state.info;
     if (!info) return;
-    if (state.w.untilLive) {
-      const hide = !!(/** @type {*} */ (hud).liveDrawing);
-      if (hide !== !!state.liveHidden) {
-        state.liveHidden = hide;
-        state.c.set(state.ref, { visible: !hide });
-        hud.log.info("miku: the stand-in " + (hide ? "hidden, live Miku is drawing" : "shown until live Miku draws"));
-      }
-      if (hide) return;
+    const untilLive = !!state.w.untilLive;
+    if (untilLive && /** @type {*} */ (hud).liveDrawing) {
+      unload(hud, state);
+      return;
+    }
+    if (!state.loaded) {
+      if (untilLive && now - (state.builtAt || now) < LOAD_AFTER_MS) return;
+      if (!load(hud, state)) return;
+      force = true;
     }
     const k = Math.min(info.frames - 1, Math.floor((phaseOf(hud, info, now) / info.period) * info.frames));
     if (!force && k === state.frameSent) return;
