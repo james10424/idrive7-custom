@@ -97,8 +97,8 @@
   <span class="pill" id="l2dState" title="live2d-render in Docker (Miku Live2D, on Mesa's software renderer): running, paused (redraw off) or stopped">live2d: ?</span>
   <button id="l2dStart" title="Starts live2d-render in Docker, or starts it afresh when it's stuck (the HUD finds it again within 3 s)">Start Live2D Render</button>
   <span class="pill" id="kombiState" title="The fake KOMBI's display service, as cluster-render's status tells live2d-render: it draws only once it has been up its wait (120 s), with Miku Live2D's stand-in meanwhile">KOMBI: ?</span>
-  <button id="kombiStart" title="The KOMBI's display service just came up, as at a car start: live2d-render waits the whole 120 s (if she was drawing, she stops and the stand-in comes back)">KOMBI start</button>
-  <button id="kombiNear" title="The KOMBI's display service up 115 s: live2d-render's physics warms up and she takes over from the stand-in in 5 s">Near handoff</button>
+  <button id="kombiStart" title="A car start: the KOMBI's display service just came up and Custom HUD restarts; live2d-render waits the whole 120 s, the stand-in showing from 5 s after the app starts">KOMBI start</button>
+  <button id="kombiNear" title="A car start near the handoff: Custom HUD restarts with the KOMBI's display service up 100 s; the stand-in goes up after 5 s and live Miku takes over at 20 s">Near handoff</button>
   <button id="kombiNone" title="No display service line (a plain bench): live2d-render draws at once">No wait</button>
   <label class="chk" title="A lower per-connection cap to try a layout under (cluster-render draws 64 a connection since 0.4.2, 8 before). Layers past the cap get state waiting and are not drawn; 0 = unlimited. Changing it restarts the app."><span>layer cap</span> <input type="number" id="cap" min="0" max="64" step="1" value="0"></label>
 </header>

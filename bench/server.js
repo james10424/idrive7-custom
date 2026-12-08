@@ -153,7 +153,10 @@ const PIXEL_COPIES = 2; // each image counted twice
 /** @type {?number} */
 let displayUpAt = process.env.BENCH_DISPLAY_UP ? Date.now() : null;
 const LIVE2D_WAIT_S = 120; // live2d-render's --display-wait
-const NEAR_HANDOFF_S = 5; // the KOMBI button "near handoff": this long before live2d-render draws
+// the KOMBI button "near handoff": this long before live2d-render draws. Like "KOMBI start" it restarts Custom HUD (a
+// car start: Miku Live2D's stand-in unloads for good once live Miku draws, and goes up 5 s after the app builds the
+// layout, its 14 MiB taking a few seconds to arrive), so the stand-in shows for ~10 s before she takes over at 20
+const NEAR_HANDOFF_S = 20;
 const PIXEL_BYTES =
   (process.env.BENCH_PIXEL_MIB === undefined
     ? DEFAULT_PIXEL_MIB
@@ -1688,6 +1691,9 @@ const web = http.createServer(async (req, res) => {
     if (reqBody.up === "start") displayUpAt = Date.now();
     else if (reqBody.up === "near") displayUpAt = Date.now() - (LIVE2D_WAIT_S - NEAR_HANDOFF_S) * 1000;
     else if (reqBody.up === "none") displayUpAt = null;
+    // a car start: the HUD app starts with the KOMBI, so Miku Live2D's stand-in goes up again
+    const hud = apps.find((a) => a.id === "custom_hud");
+    if (hud && (reqBody.up === "start" || reqBody.up === "near")) restartApp(hud, "KOMBI " + reqBody.up + " (a car start)");
     if (reqBody.up) log("info", "KOMBI display service: " + (displayUpAt === null ? "no wait (no display line)" : "up " + Math.round((Date.now() - displayUpAt) / 1000) + " s of live2d-render's " + LIVE2D_WAIT_S));
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({ up: displayUpAt === null ? null : (Date.now() - displayUpAt) / 1000, wait: LIVE2D_WAIT_S }));
