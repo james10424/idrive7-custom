@@ -28,11 +28,14 @@ const MODELS = path.join(ROOT, "bench", ".data", "live2d-models");
 const LAYOUT = path.join(ROOT, "apps", "custom_hud", "hud", "layouts", "miku_live2d.json");
 const POSE_DIR = path.join(ROOT, "apps", "custom_hud", "hud");
 const MODEL_ON_CAR = "/var/opt/live2d-render/models/RetrynowMiku/RetrynowMiku.model3.json";
-// a cell: her 324x278 picture at 80 %, whole ETC2 blocks; 7 x 9 cells an atlas (1820 x 2016), 63 frames
-const CELL = [260, 224];
-const COLS = 7,
-  ROWS = 9,
+// a cell: her whole 324x278 picture, 1:1, in whole ETC2 blocks (2 empty rows under her); 6 x 7 cells an atlas
+// (1944 x 1960, under the 2048 the KOMBI has drawn), 42 frames
+const CELL = [324, 280];
+const COLS = 6,
+  ROWS = 7,
   MAX_ATLASES = 4;
+// live Miku's own rate (miku_live's LIVE_FPS, the liveFps setting's default): 159 frames over her 7.94 s idle
+const FPS = 20;
 const WARM_LOOPS = 2; // physics settles over these; the next loop is kept
 
 const out = path.resolve(process.argv[2] || path.join(ROOT, "bench", ".data", "custom_hud", "miku-loop"));
@@ -49,7 +52,7 @@ const config = JSON.parse(fs.readFileSync(path.join(POSE_DIR, widget.pose), "utf
 const period = config.close.idle.period;
 const W = Math.floor(widget.w / 4) * 4,
   H = Math.floor(widget.h / 2) * 2;
-const fps = 30,
+const fps = FPS,
   frames = Math.round(period * fps),
   step = (period * 1000) / frames; // ms a frame, so the loop is a whole number of them
 if (frames > COLS * ROWS * MAX_ATLASES) throw new Error(frames + " frames, more than " + MAX_ATLASES + " atlases hold");
@@ -112,8 +115,11 @@ const raw = bake(path.join(tmp, "loop.jsonl")).stdout;
 const size = W * H * 1.5;
 if (raw.length !== total * size) throw new Error("got " + raw.length + " bytes, expected " + total * size);
 
+// her picture in the cell: shrunk to fit when the cell is smaller, else 1:1 at its top left, the rest black
+const PIC = [Math.min(W, CELL[0]), Math.min(H, CELL[1])];
+
 /**
- * A 4:2:0 frame (BT.601, studio range, as live2d-render writes it) to RGBA, shrunk to the cell (box filter).
+ * A 4:2:0 frame (BT.601, studio range, as live2d-render writes it) to RGBA in a cell (PIC, box filter).
  * @param {Buffer} f
  * @returns {Uint8Array} CELL RGBA
  */
@@ -130,8 +136,9 @@ function toCell(f) {
       rgb[i + 1] = 1.164 * Y - 0.392 * U - 0.813 * V;
       rgb[i + 2] = 1.164 * Y + 2.017 * U;
     }
-  const [cw, ch] = CELL,
-    o = new Uint8Array(cw * ch * 4);
+  const [cw, ch] = PIC,
+    o = new Uint8Array(CELL[0] * CELL[1] * 4);
+  for (let p = 3; p < o.length; p += 4) o[p] = 255;
   for (let cy = 0; cy < ch; cy++)
     for (let cx = 0; cx < cw; cx++) {
       const x0 = (cx * W) / cw, x1 = ((cx + 1) * W) / cw, y0 = (cy * H) / ch, y1 = ((cy + 1) * H) / ch;
@@ -146,7 +153,7 @@ function toCell(f) {
           sum[2] += rgb[i + 2] * wgt;
           wsum += wgt;
         }
-      const p = (cy * cw + cx) * 4;
+      const p = (cy * CELL[0] + cx) * 4;
       for (let c = 0; c < 3; c++) o[p + c] = Math.max(0, Math.min(255, Math.round(sum[c] / wsum)));
       o[p + 3] = 255;
     }
@@ -183,6 +190,7 @@ etc2.encodeMany(atlases).then((outs) => {
     period,
     frames,
     cell: CELL,
+    content: PIC,
     cols: COLS,
     rows: ROWS,
     atlases: atlases.map((a) => [a.w, a.h]),

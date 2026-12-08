@@ -17,6 +17,7 @@ const path = require("path");
  * @property {number} period s
  * @property {number} frames
  * @property {number[]} cell [w, h] px
+ * @property {number[]} [content] [w, h] px: her picture in the cell, from its top left (default the whole cell)
  * @property {number} cols cells a row
  * @property {number} rows rows an atlas (a full one)
  * @property {number[][]} atlases each [w, h]
@@ -197,12 +198,13 @@ module.exports = {
       a = Math.min(info.atlases.length - 1, Math.floor(k / per)),
       j = k - a * per,
       [aw, ah] = info.atlases[a];
-    // half a texel in from the cell's edges, so bilinear sampling never reads the next cell
+    // half a texel in from her picture's edges, so bilinear sampling never reads the next cell or the cell's padding
     const u0 = ((j % info.cols) * info.cell[0] + 0.5) / aw,
       v0 = (Math.floor(j / info.cols) * info.cell[1] + 0.5) / ah;
     if (force || a !== state.atlasSent) {
       state.atlasSent = a;
-      state.c.uniform(state.ref, "u_s", [(info.cell[0] - 1) / aw, (info.cell[1] - 1) / ah, 0, 0]);
+      const [pw, ph] = Array.isArray(info.content) ? info.content : info.cell;
+      state.c.uniform(state.ref, "u_s", [(pw - 1) / aw, (ph - 1) / ah, 0, 0]);
     }
     state.c.uniform(state.ref, "u_f", [a, u0, v0, 1]);
   },
