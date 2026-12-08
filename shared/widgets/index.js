@@ -40,6 +40,7 @@
 const TYPES = {
   miku: require("./miku"),
   miku_live: require("./miku_live"),
+  miku_loop: require("./miku_loop"),
   rdash: require("./rdash"),
   shiftbar: require("./shiftbar"),
   arc: require("./arc"),

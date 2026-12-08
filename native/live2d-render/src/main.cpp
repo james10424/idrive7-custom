@@ -5,7 +5,7 @@
  * (README.md). One app at a time; the model goes when the app disconnects.
  *
  *   live2d-render [--socket PATH] [--sdk DIR] [--state DIR] [--cluster-socket PATH]
- *                 [--software] [--stdout] [--idle-exit S] [--display-wait S]
+ *                 [--software] [--stdout] [--idle-exit S] [--display-wait S] [--bake FILE]
  *
  * --display-wait (120): no frames, and her layer hidden, until the KOMBI's
  * display service has been up this long (cluster-render's status), counted
@@ -47,15 +47,23 @@
 namespace {
 
 volatile sig_atomic_t g_stop = 0;
+/* --bake: a clock that moves only a frame at a time (the "tick" lines), so the frames and her physics are the same
+ * on every run whatever the machine's speed; below 0, the real clock */
+double g_clock_ms = -1;
+/* where --stdout's frames go: stdout, or with --bake a copy of it, stdout itself then going to stderr (Cubism Core
+ * prints its version there) */
+int g_frames_fd = 1;
 
 int64_t now_ms()
 {
+    if (g_clock_ms >= 0) return (int64_t)g_clock_ms;
     timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 double now_fms()
 {
+    if (g_clock_ms >= 0) return g_clock_ms;
     timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
@@ -138,6 +146,7 @@ struct Options {
     bool software = false, to_stdout = false, check = false;
     int idle_exit_s = 60;
     int display_wait_s = 120;
+    std::string bake;   /* --bake FILE */
 };
 
 class Service {
@@ -145,6 +154,7 @@ public:
     explicit Service(const Options &o) : opt_(o), guard_(o.state) {}
 
     int run(int listen_fd, bool activated);
+    int bake(const std::string &path);
 
 private:
     Options opt_;
@@ -167,6 +177,7 @@ private:
     bool wind_told_ = false;              /* "the glue has no wind" logged */
     uint32_t ref_ = 0;
     cr::LayerOptions lo_;
+    bool bake_ = false;     /* --bake: replies to stderr, frames to stdout on the frame clock */
     bool visible_ = true;   /* the app's show / hide */
     bool shown_ = false;    /* her layer visible and her frames going: visible_ and the display ready */
     /* the KOMBI's display service: up since (-1 not up), and its status asked or answered last */
@@ -177,6 +188,7 @@ private:
     int64_t status_asked_ = 0, status_answered_ = 0, opened_at_ = 0;
     double next_ = 0;   /* when the next frame is due (now_fms); on a grid of 1000 / fps ms, not whole ms */
     double last_update_ = 0;
+    double warm_next_ = 0;   /* when her physics next runs while she waits (warming) */
     unsigned core_phase_ = 0;   /* frames since Core last ran (core > 1) */
     uint64_t frame_id_ = 1;
     std::vector<uint8_t> atlas_;
@@ -197,10 +209,13 @@ private:
     void stats(int64_t now);
     bool display_ready(int64_t now);
     void apply_shown(bool on);
+    bool warming(int64_t now) const;
+    void warm();
 };
 
 void Service::send(const std::string &json)
 {
+    if (bake_) { fprintf(stderr, "reply %s\n", json.c_str()); return; }
     if (client_ < 0) return;
     std::string line = json + "\n";
     /* small and rare (replies, states, stats): written whole, or the client is gone */
@@ -515,7 +530,7 @@ bool Service::collect(double now)
     if (opt_.to_stdout) {
         size_t done = 0;
         while (done < atlas_.size()) {
-            ssize_t k = write(1, atlas_.data() + done, atlas_.size() - done);
+            ssize_t k = write(g_frames_fd, atlas_.data() + done, atlas_.size() - done);
             if (k <= 0) { g_stop = 1; return false; }
             done += (size_t)k;
         }
@@ -634,6 +649,32 @@ void Service::apply_shown(bool on)
     send(cr::json_object({{"t", "\"drawing\""}, {"on", on ? "1" : "0"}}));
 }
 
+/* The last kWarmS of the wait: her physics runs (Cubism Core, no drawing: the CPU only) on the poses the app sends,
+ * so her hair is already moving as the app's stand-in shows it (its frames were baked with settled physics) when
+ * her frames begin. */
+static const int kWarmS = 5;
+
+bool Service::warming(int64_t now) const
+{
+    if (!cr_ || opt_.display_wait_s <= 0 || !display_known_ || display_since_ == kNotUp || display_since_ == kLongAgo)
+        return false;
+    return now - display_since_ >= (int64_t)(opt_.display_wait_s - kWarmS) * 1000;
+}
+
+void Service::warm()
+{
+    const double a0 = now_fms(), period = 1000.0 / (req_.fps ? req_.fps : 15);
+    if (a0 < warm_next_) return;
+    warm_next_ = a0 + period;
+    const bool gap = last_update_ <= 0 || a0 - last_update_ > 3.0 * period;
+    const float dt = gap ? 1.0f / (req_.fps ? req_.fps : 15) : (float)((a0 - last_update_) / 1000.0);
+    last_update_ = a0;
+    core_phase_ = 0;
+    double ph = 0, co = 0;
+    glue_.update(model_, params_.values().data(), hide_idx_.data(), hide_op_.data(), (int)hide_idx_.size(),
+                 dt > 0.2f ? 0.2f : dt, &ph, &co);
+}
+
 int Service::run(int listen_fd, bool activated)
 {
     guard_.start();
@@ -650,8 +691,9 @@ int Service::run(int listen_fd, bool activated)
             else guard_.end();
         }
         int timeout = 250;
-        if (drawing) {
-            const double wait = next_ - now_fms();
+        const bool warm_now = model_ && visible_ && !drawing && warming(now);
+        if (drawing || warm_now) {
+            const double wait = (drawing ? next_ : warm_next_) - now_fms();
             timeout = wait > 0 ? (int)std::min(std::ceil(wait), 250.0) : 0;
         }
         pollfd fds[3];
@@ -692,6 +734,7 @@ int Service::run(int listen_fd, bool activated)
         if (model_ && visible_ && !display_ready(now_ms())) {
             next_ = now_fms();
             stats_at_ = now_ms();   /* no stats while she waits */
+            if (warming(now_ms())) warm();
         } else if (model_ && visible_ && now_fms() >= next_) {
             draw_frame();
             /* the period in fractions of a ms: whole ms (33 for 30 fps) ran her at 30.3 fps, a frame every 3.3 s
@@ -705,6 +748,48 @@ int Service::run(int listen_fd, bool activated)
         else if (activated && opt_.idle_exit_s > 0 && now_ms() - idle_since > opt_.idle_exit_s * 1000LL) break;
     }
     drop_client();
+    return 0;
+}
+
+/* --bake FILE: the app's messages from a file, one a line, and {"t":"tick","n":N}: N frames drawn on the frame
+ * clock (1000 / fps ms each) and written to stdout (with --stdout's 4:2:0 frames, w x h luma then the two quarter
+ * planes), each a tick after its pose went in, the last collected at the end. For baking frames that match hers
+ * exactly (tools/live2d_bake/idle_loop.js). */
+int Service::bake(const std::string &path)
+{
+    FILE *f = fopen(path.c_str(), "r");
+    if (!f) { fprintf(stderr, "live2d-render: --bake: can't read %s\n", path.c_str()); return 1; }
+    bake_ = true;
+    g_clock_ms = 1e6;
+    char *buf = nullptr;
+    size_t cap = 0;
+    ssize_t n;
+    int written = 0;
+    while (!g_stop && (n = getline(&buf, &cap, f)) > 0) {
+        std::string line(buf, (size_t)n);
+        while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
+        if (line.empty()) continue;
+        cr::Json m;
+        if (cr::parse_json(line, &m) && m.count("t") && m["t"] == "tick") {
+            const int k = m.count("n") ? atoi(m["n"].c_str()) : 1;
+            for (int i = 0; i < k && model_; i++) {
+                g_clock_ms += 1000.0 / (req_.fps ? req_.fps : 15);
+                const int before = frames_;
+                draw_frame();
+                written += frames_ - before;
+            }
+        } else
+            handle(line);
+    }
+    free(buf);
+    fclose(f);
+    if (model_ && gpu_ && gpu_->atlas_pending()) {
+        const int before = frames_;
+        collect(now_fms());
+        written += frames_ - before;
+    }
+    close_model();
+    fprintf(stderr, "live2d-render: --bake: %d frames written\n", written);
     return 0;
 }
 
@@ -745,9 +830,10 @@ int main(int argc, char **argv)
         else if (a == "--check") o.check = true;
         else if (a == "--idle-exit") { std::string s; val(&s); o.idle_exit_s = atoi(s.c_str()); }
         else if (a == "--display-wait") { std::string s; val(&s); o.display_wait_s = atoi(s.c_str()); }
+        else if (a == "--bake") { val(&o.bake); o.to_stdout = true; }
         else {
             fprintf(stderr, "usage: live2d-render [--socket PATH] [--sdk DIR] [--state DIR] [--cluster-socket PATH] "
-                            "[--software] [--stdout] [--idle-exit S] [--display-wait S]\n");
+                            "[--software] [--stdout] [--idle-exit S] [--display-wait S] [--bake FILE]\n");
             return 1;
         }
     }
@@ -762,6 +848,12 @@ int main(int argc, char **argv)
     sigaction(SIGTERM, &sa, nullptr);
     sigaction(SIGINT, &sa, nullptr);
     signal(SIGPIPE, SIG_IGN);
+    if (!o.bake.empty()) {
+        g_frames_fd = dup(1);
+        dup2(2, 1);
+        Service b(o);
+        return b.bake(o.bake);
+    }
     /* systemd's socket (live2d-render.socket) when started by it, else our own */
     const char *pid = getenv("LISTEN_PID"), *fds = getenv("LISTEN_FDS");
     const bool activated = pid && fds && atoi(pid) == (int)getpid() && atoi(fds) >= 1;

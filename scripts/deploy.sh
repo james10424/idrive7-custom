@@ -6,6 +6,7 @@
 #   ./scripts/deploy.sh root@<car> --miku <bake output folder>      (the Miku layout's baked frames)
 #   ./scripts/deploy.sh root@<car> --miku-live <model.model3.json>  (Miku Live2D's model)
 #   ./scripts/deploy.sh root@<car> --miku-live-config <bake config.json> <model.model3.json>   (trying poses)
+#   ./scripts/deploy.sh root@<car> --miku-loop <idle loop folder>   (Miku Live2D's stand-in while live2d-render waits)
 #
 # --miku copies the folder's atlas.json and atlas.etc2 (and close.etc2, the close-up, when the bake made one, with a
 # close-up-only bake's idle.etc2 (and idle2.etc2, its odd frames, past 40) and lean.etc2; ETC2 from
@@ -23,6 +24,10 @@
 # --miku-live-config tries other poses without a new app: it copies a close-up bake config and the expression files
 # it names (found next to the model) to <app>/data/miku-live/, which the layout then reads in place of the app's
 # pose file. Delete that folder on the car to go back to the app's.
+#
+# --miku-loop copies the folder's loop.json and loop0..3.etc2 (tools/live2d_bake/idle_loop.js: live Miku's idle loop,
+# baked from live2d-render) to <app>/data/miku-loop/, where the Miku Live2D layout's stand-in plays them until live
+# Miku draws (live2d-render waits 2 minutes for the KOMBI). Never in this repo either; remove-miku.sh --miku-loop.
 #
 # With no files it pushes the app's built-in layouts from apps/<app>/hud/layouts/.
 # They land in the app's data folder, <app>/data/layouts/, where a file overrides the
@@ -79,6 +84,17 @@ if [ "${1:-}" = "--miku" ]; then
     fi
 fi
 LIVE_MODE=""
+if [ "${1:-}" = "--miku-loop" ]; then
+    [ $# -eq 2 ] && [ -d "$2" ] || { echo "Usage: $(basename "$0") <car-ssh-host> --miku-loop <idle loop folder>" >&2; exit 1; }
+    LIVE_MODE="loop"; LOOP_SRC="$2"; shift 2
+    [ -f "$LOOP_SRC/loop.json" ] || { echo "No loop.json in $LOOP_SRC (bake with tools/live2d_bake/idle_loop.js)" >&2; exit 1; }
+    LOOP_N="$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["atlases"]))' "$LOOP_SRC/loop.json")" || { echo "Not a loop.json with atlases: $LOOP_SRC/loop.json" >&2; exit 1; }
+    LOOP_FILES=("$LOOP_SRC/loop.json")
+    for ((a = 0; a < LOOP_N; a++)); do
+        [ -f "$LOOP_SRC/loop$a.etc2" ] || { echo "loop.json names $LOOP_N atlases but $LOOP_SRC/loop$a.etc2 is missing" >&2; exit 1; }
+        LOOP_FILES+=("$LOOP_SRC/loop$a.etc2")
+    done
+fi
 if [ "${1:-}" = "--miku-live-config" ]; then
     [ $# -eq 3 ] && [ -f "$2" ] && [ -f "$3" ] || { echo "Usage: $(basename "$0") <car-ssh-host> --miku-live-config <bake config.json> <model.model3.json>" >&2; exit 1; }
     LIVE_MODE="config"; LIVE_CFG="$2"; LIVE_MODEL="$3"; shift 3
@@ -151,6 +167,15 @@ if [ -n "$MIKU_SRC" ]; then
     scp "${MIKU_FILES[@]}" "${CAR_HOST}:${APP_DIR}/data/${MIKU_DIR}/"
     ssh "$CAR_HOST" "chown -R '${OWNER}' '${APP_DIR}/data/${MIKU_DIR}'"
     echo "Pushed the Miku frames to ${APP_DIR}/data/${MIKU_DIR}. Switch to another layout and back (or restart the app) to load them."
+    exit 0
+fi
+
+if [ "$LIVE_MODE" = "loop" ]; then
+    OWNER="$(ssh "$CAR_HOST" "stat -c '%u:%g' '${APP_DIR}/data'")"
+    ssh "$CAR_HOST" "mkdir -p '${APP_DIR}/data/miku-loop' && rm -f '${APP_DIR}/data/miku-loop/'loop*.etc2"
+    scp "${LOOP_FILES[@]}" "${CAR_HOST}:${APP_DIR}/data/miku-loop/"
+    ssh "$CAR_HOST" "chown -R '${OWNER}' '${APP_DIR}/data/miku-loop'"
+    echo "Pushed the stand-in's ${LOOP_N} atlases to ${APP_DIR}/data/miku-loop. Switch to another layout and back (or restart the app) to load them."
     exit 0
 fi
 

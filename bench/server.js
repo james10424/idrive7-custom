@@ -147,7 +147,13 @@ const TOTAL_LAYERS = 96,
 const MIB = 1024 * 1024;
 const DEFAULT_PIXEL_MIB = 32; // the fork's pixel_mib
 const PIXEL_COPIES = 2; // each image counted twice
-const BENCH_STARTED = Date.now(); // BENCH_DISPLAY_UP: the fake display service is up from here
+// the fake KOMBI's display service: up since this (ms), as cluster-render's status says on a car ("dcsm: Dcsm2
+// available for N s"), so live2d-render waits for it as there; null: no such line (a bench), and it draws at once.
+// BENCH_DISPLAY_UP=1 starts with it up from the bench's start; the page's KOMBI buttons set it (POST /kombi)
+/** @type {?number} */
+let displayUpAt = process.env.BENCH_DISPLAY_UP ? Date.now() : null;
+const LIVE2D_WAIT_S = 120; // live2d-render's --display-wait
+const NEAR_HANDOFF_S = 5; // the KOMBI button "near handoff": this long before live2d-render draws
 const PIXEL_BYTES =
   (process.env.BENCH_PIXEL_MIB === undefined
     ? DEFAULT_PIXEL_MIB
@@ -1021,11 +1027,8 @@ const renderServer = net.createServer((sock) => {
             mib(pixelBytes()) +
             " of " +
             (PIXEL_BYTES ? mib(PIXEL_BYTES) : "unlimited") +
-            // BENCH_DISPLAY_UP=1: a car's display service line, up since the bench started, so live2d-render waits
-            // for the KOMBI as on the car (its --display-wait); without it, it draws at once
-            (process.env.BENCH_DISPLAY_UP
-              ? "\ndcsm: Dcsm2 available for " + Math.floor((Date.now() - BENCH_STARTED) / 1000) + " s"
-              : ""),
+            // a car's display service line (displayUpAt), so live2d-render waits for the KOMBI as on the car
+            (displayUpAt !== null ? "\ndcsm: Dcsm2 available for " + Math.floor((Date.now() - displayUpAt) / 1000) + " s" : ""),
         });
         return;
       case "cutout": {
@@ -1676,6 +1679,18 @@ const web = http.createServer(async (req, res) => {
     else if (live2dRun && "paused" in reqBody) live2dRun.pause(!!reqBody.paused);
     res.writeHead(200, { "Content-Type": "application/json" });
     return res.end(JSON.stringify(live2dRun ? live2dRun.state() : { state: "stopped", why: "the bench has no TCP port for it" }));
+  }
+  if (url === "/kombi" && (req.method === "GET" || req.method === "POST")) {
+    // the fake KOMBI's display service for live2d-render's wait: POST { up: "start" } it just came up (a car start:
+    // the full wait), "near" it's been up long enough that live2d-render draws in NEAR_HANDOFF_S, "none" no line
+    // (a bench: no wait). GET: how long it's been up (null: no line) and the wait
+    const reqBody = req.method === "POST" ? await body(req) : {};
+    if (reqBody.up === "start") displayUpAt = Date.now();
+    else if (reqBody.up === "near") displayUpAt = Date.now() - (LIVE2D_WAIT_S - NEAR_HANDOFF_S) * 1000;
+    else if (reqBody.up === "none") displayUpAt = null;
+    if (reqBody.up) log("info", "KOMBI display service: " + (displayUpAt === null ? "no wait (no display line)" : "up " + Math.round((Date.now() - displayUpAt) / 1000) + " s of live2d-render's " + LIVE2D_WAIT_S));
+    res.writeHead(200, { "Content-Type": "application/json" });
+    return res.end(JSON.stringify({ up: displayUpAt === null ? null : (Date.now() - displayUpAt) / 1000, wait: LIVE2D_WAIT_S }));
   }
   if (req.method === "POST" && url === "/restart") {
     const reqBody = await body(req),

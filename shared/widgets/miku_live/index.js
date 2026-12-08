@@ -131,6 +131,7 @@ const STILL_MS = 1000; // stood still this long: the expressions come on
 const STILL_KMH = 0.5;
 const ZOOM_OUT_KMH = 10; // past this they go off
 const IN_MS = 500; // the expressions coming on or going off
+const STANDIN_BLINK_MS = 1000; // no blink this soon after the stand-in (it has none) hands over
 const TURN_BACK = 0.01; // her head this near straight counts as back from a turn
 const MAX_DT_MS = 500;
 const SEND_EPS = 0.002; // a value moving less than this isn't sent
@@ -609,6 +610,19 @@ module.exports = {
     liveOn(hud, state, now);
     const live = state.live;
     if (!live || !live.connected || !state.rig) return;
+    // while the stand-in (miku_loop) plays, she is held where it is: her idle at its place in the loop, the
+    // expressions on, upright, head forward, no blink. She takes over from there and, moving, eases into her driving
+    // pose as she does pulling away (IN_MS, LEAN_TAU_MS) instead of jumping to it
+    const loopPhase = /** @type {*} */ (hud).mikuLoopPhase;
+    if (!hud.liveDrawing && typeof loopPhase === "function") {
+      state.idleMs = loopPhase(now) * 1000;
+      state.idleAt = now;
+      state.zoom = 1;
+      state.lean = 0;
+      state.point = 0;
+      state.pointV = 0;
+      state.blinkNext = Math.max(state.blinkNext || 0, now + STANDIN_BLINK_MS);
+    }
     const values = compose(state.rig, drive(hud, state, now));
     if (force) state.sent = {};
     const list = changes(values, state.sent || (state.sent = {}), SEND_EPS);

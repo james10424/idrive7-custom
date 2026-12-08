@@ -159,6 +159,15 @@ The bench's app data folder is `bench/.data/custom_hud/`, so copy the two files 
 
 Not yet checked on a car: the app folder path (from the Store's docs) and SSH as root. `scripts/deploy.sh` says so too.
 
+## Miku Live2D's stand-in
+
+Miku Live2D (live2d-render) waits 2 minutes after the KOMBI comes up before she draws. Meanwhile the layout's `miku_loop` widget plays her idle loop, baked from live2d-render itself (`--bake`, in Docker as on the bench) with the poses Custom HUD sends when the car stands still: 238 frames at 30 fps over her 7.94 s idle, physics settled over two loops first so the loop closes, in four ETC2 atlases of 260x224 cells (13.2 MiB of pixel memory). It reacts to nothing. Live Miku starts her idle where the loop is, and on the move eases from it into her driving pose.
+
+    node tools/live2d_bake/idle_loop.js [<out dir>]     (default bench/.data/custom_hud/miku-loop, the bench's)
+    ./scripts/deploy.sh root@$CAR_IP --miku-loop bench/.data/custom_hud/miku-loop
+
+Needs the bench's Live2D setup (the glue built, the model in `bench/.data/live2d-models`) and Docker. `scripts/remove-miku.sh root@$CAR_IP --miku-loop` takes it off the car. Without it nothing shows while she waits.
+
 ## What it makes
 
 Two images, at most 1024 px a side, each written as `.rgba` (for you) and `.etc2` (for the car).

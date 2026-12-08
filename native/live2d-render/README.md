@@ -182,9 +182,24 @@ second while a model is open (its `dcsm: ... available for N s` line) and
 counts the wait again whenever the display goes away, so a KOMBI restart
 mid-drive is waited out too. The model opens meanwhile; at a car start she
 shows about 2 minutes after the KOMBI comes up, and the app gets `drawing`
-`on` 1 then (Custom HUD shows the baked Miku until it does). With no display
-line in the status (a bench's cluster-render) it doesn't wait; with no answer
-at all, it draws after 10 s.
+`on` 1 then (Custom HUD plays her baked idle loop until it does). With no
+display line in the status (a bench's cluster-render) it doesn't wait; with no
+answer at all, it draws after 10 s.
+
+For the wait's last 5 s (0.1.15) it runs Cubism and her physics on the app's
+poses without drawing, so her hair has settled when her first frame goes out
+and she takes over from the stand-in without a swing.
+
+## Baking frames
+
+`--bake FILE` (0.1.15) runs the messages in FILE, one a line, as an app would
+send them, on a frame clock instead of the real one: `{"t":"tick","n":N}` moves
+the clock on N frames (1000 / `fps` ms each) and draws each, the frames written
+to stdout one after another (4:2:0 as below, w x h x 1.5 bytes each) and its
+replies to stderr as `reply {...}`. No socket, no cluster-render, no wait.
+`tools/live2d_bake/idle_loop.js` uses it to bake her idle loop, Custom HUD's
+stand-in while live2d-render waits: the very program and poses, so the loop
+matches her.
 
 ## If the head unit restarted
 
