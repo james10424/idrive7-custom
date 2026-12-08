@@ -548,7 +548,7 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
           if (line !== this.pedalLine && Date.now() - this.pedalLogged > PEDAL_LOG_MS) {
             this.pedalLogged = Date.now();
             this.pedalLine = line;
-            this.log.info("accelerator pedal raw " + line);
+            this.log.trace("accelerator pedal raw " + line); // the history only: written out on an anomaly
           }
         },
       },

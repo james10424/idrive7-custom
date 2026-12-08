@@ -258,11 +258,29 @@ class ClusterRender extends EventEmitter {
         }
     }
 
-    _send(obj) { this._write(jsonMessage(obj)); }
+    _send(obj) {
+        if (this.sock && this.connected) this._count(obj.op, 0);
+        this._write(jsonMessage(obj));
+    }
 
     _write(m) {
         if (!this.sock || !this.connected) return;
-        if (!this.sock.write(m)) this.blocked = true;
+        this._count(null, m.length);
+        if (!this.sock.write(m)) { this.blocked = true; this._count('blocked', 0); }
+    }
+
+    /* (idrive7-custom change, not upstream's) what this client sent since the last takeCounts(): messages by op,
+     * frames, bytes and the times the socket was full, for the app's per-second history */
+    _count(op, bytes) {
+        const c = this.counts || (this.counts = { ops: {}, bytes: 0 });
+        if (op) c.ops[op] = (c.ops[op] || 0) + 1;
+        c.bytes += bytes;
+    }
+
+    takeCounts() {
+        const c = this.counts || { ops: {}, bytes: 0 };
+        this.counts = { ops: {}, bytes: 0 };
+        return c;
     }
 
     /* Writes frames while the socket takes them: image changes first, then
@@ -292,13 +310,15 @@ class ClusterRender extends EventEmitter {
             l.whole = false;
             l.dirty = [];
             l.dirtyBytes = 0;
-            if (!this.sock.write(msg)) this.blocked = true;
+            this._count('image', msg.length);
+            if (!this.sock.write(msg)) { this.blocked = true; this._count('blocked', 0); }
         });
         for (const ref of Array.from(this.pendingFrames.keys())) {
             if (this.blocked) break;
             const m = this.pendingFrames.get(ref);
             this.pendingFrames.delete(ref);
-            if (!this.sock.write(m)) this.blocked = true;
+            this._count('video', m.length);
+            if (!this.sock.write(m)) { this.blocked = true; this._count('blocked', 0); }
         }
     }
 

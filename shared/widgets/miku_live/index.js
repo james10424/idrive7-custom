@@ -30,6 +30,7 @@ const hudData = require("../../hud_data");
  * @property {number} [statsSeenAt] when stats last came (ms): an older live2d-render's sign she's drawing
  * @property {number} [liveOnAt] when she was last seen drawing and shown (ms)
  * @property {number} [statsAt] when stats were last logged (ms)
+ * @property {number} [traceAt] when her state last went into the log's history (ms)
  * @property {number} [lean] eased -1..1
  * @property {number} [gLatAvg] the lateral g eased over LEAN_LAT_TAU_MS, raw (the jolt's reference)
  * @property {number} [jolt] the lateral jolt, -1..1 (left +), eased
@@ -442,9 +443,16 @@ function drive(hud, state, now) {
   const speed = hud._raw("speed"),
     still = isNum(speed) && speed < STILL_KMH;
   state.stillMs = still ? (state.stillMs || 0) + dt : 0;
+  const zoomWas = state.zoomT;
   if (hud._turnSide()) state.zoomT = 1;
   else if (!isNum(speed) || speed > ZOOM_OUT_KMH) state.zoomT = 0;
   else if (state.stillMs >= STILL_MS) state.zoomT = 1;
+  // her pose switching (stopped: expressions and idle; moving: the lean) in the log, to line up with the KOMBI's
+  if (isNum(zoomWas) && state.zoomT !== zoomWas)
+    hud.log.info(
+      "miku: expressions " + (state.zoomT ? "on (" + (hud._turnSide() ? "indicator" : "stopped") + ")" : "off") +
+        ", speed " + (isNum(speed) ? Math.round(speed) : "-"),
+    );
   const zoom = isNum(state.zoom) ? state.zoom : 0,
     move = dt / IN_MS;
   state.zoom = state.zoomT > zoom ? Math.min(state.zoomT, zoom + move) : Math.max(state.zoomT || 0, zoom - move);
@@ -565,6 +573,8 @@ module.exports = {
       state.knowsDrawing = true;
       const on = Number(m.on) === 1;
       if (on !== !!state.drawing) hud.log.info("miku live2d: " + (on ? "drawing" : "waiting (not drawing)"));
+      // she was drawing and stopped: the KOMBI's display went, most likely; what led up to it
+      if (!on && state.drawing) hud.log.dump("live Miku stopped drawing");
       state.drawing = on;
       liveOn(hud, state, Date.now());
     });
@@ -580,6 +590,7 @@ module.exports = {
       hud.log.info("miku live2d: " + m.fps + " fps, update " + m.update + " ms, draw " + m.draw + " ms, " + m.busy + "% of a frame");
     });
     live.on("disconnect", () => {
+      if (state.drawing) hud.log.dump("live2d-render disconnected while drawing");
       state.rig = null;
       state.drawing = false;
       state.statsSeenAt = 0;
@@ -627,6 +638,15 @@ module.exports = {
       state.blinkNext = Math.max(state.blinkNext || 0, now + STANDIN_BLINK_MS);
     }
     const values = compose(state.rig, drive(hud, state, now));
+    // a line a second into the log's history: her pose's state
+    if (now - (state.traceAt || 0) >= 1000) {
+      state.traceAt = now;
+      hud.log.trace(
+        "miku: drawing " + (hud.liveDrawing ? 1 : 0) + ", expressions " + (state.zoom || 0).toFixed(2) + ", idle " +
+          ((state.idleMs || 0) / 1000).toFixed(1) + " s, lean " + (state.lean || 0).toFixed(2) + ", turn " +
+          (state.point || 0).toFixed(2) + ", still " + Math.round((state.stillMs || 0) / 1000) + " s",
+      );
+    }
     if (force) state.sent = {};
     const list = changes(values, state.sent || (state.sent = {}), SEND_EPS);
     if (list) live.send({ t: "p", v: list });

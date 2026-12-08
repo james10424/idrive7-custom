@@ -190,6 +190,29 @@ For the wait's last 5 s (0.1.15) it runs Cubism and her physics on the app's
 poses without drawing, so her hair has settled when her first frame goes out
 and she takes over from the stand-in without a swing.
 
+## Its log
+
+Since 0.1.16 live2d-render keeps its own log, `/var/opt/live2d-render/log/live2d-render.log` (`--log FILE`, `""`
+for none): its events (opened, drawing on / off, the KOMBI's display, cluster-render's layer state and errors), the
+car's journal keeping only minutes. Past 1 MB it becomes `live2d-render.log.1`, replacing it: 2 MB at most.
+
+A line a second while a model is open (frames drawn, sent to cluster-render and refused, bytes sent, the slowest
+frame's work, late frames, layer sets, app messages, the display's uptime) and the 5 s stats are kept in memory
+only, the last 60 s, and written to the log on an anomaly, at once, each line once at most:
+
+- the KOMBI's display gone, or her target unavailable, while she drew
+- cluster-render refusing something, or her layer leaving `shown` while she drew
+- a frame's work over 3 frame periods, or her frames over 3 periods behind (not in her first 3 s: shader compiles)
+- the app going while she drew
+
+```
+2026-12-08T23:08:06.279Z anomaly: the app went while she drew; the history of the last 60 s not yet written (25 lines) follows
+2026-12-08T23:08:05.185Z drawing; frames drawn 30, sent 30 (3958 KB), refused 0; work 20 ms at most; ...
+2026-12-08T23:08:06.279Z anomaly: end of history
+```
+
+`tools/display_probe.sh` fetches it with its `.1`.
+
 ## Baking frames
 
 `--bake FILE` (0.1.15) runs the messages in FILE, one a line, as an app would

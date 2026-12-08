@@ -32,7 +32,7 @@ CXXFLAGS = -std=c++14 -O2 -Wall -Wextra -Werror -Isrc -I$(CR)/include -DLIVE2D_R
 T = $(BUILD)/target
 H = $(BUILD)/host
 
-SRC = src/main.cpp src/gpu.cpp src/guard.cpp src/control.cpp $(CR)/client/client.cpp $(CR)/client/protocol.cpp
+SRC = src/main.cpp src/logbook.cpp src/gpu.cpp src/guard.cpp src/control.cpp $(CR)/client/client.cpp $(CR)/client/protocol.cpp
 HDR = $(wildcard src/*.h) $(wildcard $(CR)/include/cluster_render/*.h)
 
 .PHONY: all test image target target-in-docker prebuilt glue glue-in-docker try deploy-sdk clean
@@ -53,9 +53,14 @@ $(H)/guard_test: test/guard_test.cpp src/guard.cpp src/guard.h
 	@mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -o $@ test/guard_test.cpp src/guard.cpp
 
-test: $(H)/control_test $(H)/guard_test
+$(H)/logbook_test: test/logbook_test.cpp src/logbook.cpp src/logbook.h
+	@mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) -U NDEBUG -o $@ test/logbook_test.cpp src/logbook.cpp
+
+test: $(H)/control_test $(H)/guard_test $(H)/logbook_test
 	$(H)/control_test
 	$(H)/guard_test $(H)
+	$(H)/logbook_test $(H)
 
 # ---- the head unit's binary -----------------------------------------------------
 target:

@@ -133,7 +133,8 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
       return; // each message on its own
     this.aheadLogged[kind] = line;
     this.aheadLogAt[kind] = now;
-    this.log.info(
+    // the history only (several a second): written out on an anomaly
+    this.log.trace(
       "car ahead raw: " +
         line +
         (isNum(this.accSetRaw) && this.accSetRaw !== ACC_SET_NONE

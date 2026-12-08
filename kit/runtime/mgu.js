@@ -25,6 +25,7 @@ const themes = require('./themes');
 const { Display } = require('./display');
 const { HmiText } = require('./hmi-text');
 const { listSheet } = require('./sheet');
+const { addHistory } = require('./history');
 
 const sdkLog = logging.getSDKLogger();
 const SPEC = JSON.parse(fs.readFileSync(path.join(__dirname, 'app-spec.json'), 'utf8'));
@@ -35,16 +36,17 @@ const APP_ROOT = path.resolve(__dirname, '..', '..', '..');
 const DATA_DIR = fs.existsSync(path.join(APP_ROOT, 'data')) ? path.join(APP_ROOT, 'data') : process.cwd();
 const RHMI_RES = path.join(APP_ROOT, 'rhmiData', 'resources');
 
-/* ---------------- logging: SDK logger (DLT) + small rotating file ---------------- */
+/* ---------------- logging: SDK logger (DLT) + a rotating file (1 MB, then .1) + a history written on anomalies ---------------- */
 const LOG_FILE = path.join(DATA_DIR, SPEC.id + '.log');
 const RUN_TAG = Date.now().toString(36);
 // drop drawn frames left by earlier runs
 try { fs.readdirSync(RHMI_RES).filter((f) => /^dyn_/.test(f)).forEach((f) => { try { fs.unlinkSync(path.join(RHMI_RES, f)); } catch (e) {} }); } catch (e) {}
-function fileLog(level, msg) {
+const LOG_FILE_BYTES = 1024 * 1024; // then renamed to .1 (replacing it): 2 MB at most
+function fileLog(level, msg, time) {
     try {
         const st = fs.existsSync(LOG_FILE) ? fs.statSync(LOG_FILE) : null;
-        if (st && st.size > 256 * 1024) fs.renameSync(LOG_FILE, LOG_FILE + '.1');
-        fs.appendFileSync(LOG_FILE, new Date().toISOString() + ' ' + level + ' ' + msg + '\n');
+        if (st && st.size > LOG_FILE_BYTES) fs.renameSync(LOG_FILE, LOG_FILE + '.1');
+        fs.appendFileSync(LOG_FILE, new Date(time === undefined ? Date.now() : time).toISOString() + ' ' + level + ' ' + msg + '\n');
     } catch (e) { /* data dir not writable (host preview) */ }
 }
 // The SDK can swallow the first RHMI resource error and fail later with a misleading
@@ -75,6 +77,10 @@ const log = {};
         if (lvl !== 'debug' || process.env.MGU_DEBUG) fileLog(lvl.toUpperCase(), msg);
     };
 });
+// log.trace: the history only (busy lines: raw signals, per-second states); log.dump(reason): an anomaly, the history
+// written out (kit/runtime/history.js)
+addHistory(log, (t, s) => fileLog('TRACE', s, t), (s) => fileLog('WARN', s),
+    (a) => a.map((x) => (x && x.stack) ? x.stack : (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(' '));
 
 // crashes otherwise only reach DLT; keep the reason next to the app's log
 process.on('uncaughtException', (e) => { fileLog('FATAL', 'uncaught: ' + (e && e.stack || e)); process.exit(1); });

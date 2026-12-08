@@ -28,6 +28,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <cstdarg>
 #include <cstdint>
 #include <cmath>
 #include <cstdio>
@@ -43,6 +44,7 @@
 #include "glue_api.h"
 #include "gpu.h"
 #include "guard.h"
+#include "logbook.h"
 
 namespace {
 
@@ -67,6 +69,17 @@ double now_fms()
     timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
+}
+
+std::string sfmt(const char *f, ...) __attribute__((format(printf, 1, 2)));
+std::string sfmt(const char *f, ...)
+{
+    char buf[512];
+    va_list ap;
+    va_start(ap, f);
+    vsnprintf(buf, sizeof buf, f, ap);
+    va_end(ap);
+    return buf;
 }
 
 std::string fmt(const char *f, double v)
@@ -147,17 +160,23 @@ struct Options {
     int idle_exit_s = 60;
     int display_wait_s = 120;
     std::string bake;   /* --bake FILE */
+    /* --log FILE ("" none): events and anomalies, capped at 1 MB plus FILE.1 (the journal keeps only minutes) */
+    std::string log_file = "/var/opt/live2d-render/log/live2d-render.log";
 };
 
 class Service {
 public:
-    explicit Service(const Options &o) : opt_(o), guard_(o.state) {}
+    explicit Service(const Options &o) : opt_(o), guard_(o.state)
+    {
+        if (o.bake.empty()) log_.open(o.log_file, 1024 * 1024);
+    }
 
     int run(int listen_fd, bool activated);
     int bake(const std::string &path);
 
 private:
     Options opt_;
+    l2r::Logbook log_;
     l2r::Guard guard_;
     Glue glue_;
     std::unique_ptr<l2r::Gpu> gpu_;
@@ -197,6 +216,18 @@ private:
     int frames_ = 0, ticks_ = 0;   /* frames sent, frames drawn */
     double pending_at_ = 0;        /* when the frame the GPU has was handed to it */
     double s_update_ = 0, s_draw_ = 0, s_read_ = 0, s_physics_ = 0, s_core_ = 0;
+    /* this second's, for the history (log_.trace): what she asked of cluster-render and how her frames went */
+    struct Second {
+        int64_t at = 0;
+        int ticks = 0, sent = 0, refused = 0, sets = 0, msgs = 0, late = 0;
+        double work_max = 0, late_max = 0;
+        size_t bytes = 0;
+    } sec_;
+    /* when her frames began (shown_): her first frames compile the GPU's shaders, so no frame-time anomaly for
+     * kSettleMs after */
+    int64_t shown_at_ = 0;
+    static const int64_t kSettleMs = 3000;
+    bool settled() const { return shown_ && now_ms() - shown_at_ > kSettleMs; }
 
     void send(const std::string &json);
     void reply_error(const std::string &op, const std::string &reason);
@@ -211,6 +242,8 @@ private:
     void apply_shown(bool on);
     bool warming(int64_t now) const;
     void warm();
+    void second(int64_t now);
+    void anomaly(const std::string &why) { log_.dump(now_ms(), why); }
 };
 
 void Service::send(const std::string &json)
@@ -230,12 +263,13 @@ void Service::send(const std::string &json)
 
 void Service::reply_error(const std::string &op, const std::string &reason)
 {
-    fprintf(stderr, "live2d-render: %s: %s\n", op.c_str(), reason.c_str());
+    log_.event("%s: %s", op.c_str(), reason.c_str());
     send(cr::json_object({{"t", "\"error\""}, {"op", cr::json_quote(op)}, {"reason", cr::json_quote(reason)}}));
 }
 
 void Service::drop_client()
 {
+    if (shown_) anomaly("the app went while she drew");
     if (client_ >= 0) close(client_);
     client_ = -1;
     inbuf_.clear();
@@ -265,7 +299,7 @@ void Service::open_model(const cr::Json &m)
     if (!gpu_) {
         std::unique_ptr<l2r::Gpu> g(new l2r::Gpu());
         if (!g->init(opt_.software, &err)) return reply_error("open", err);
-        fprintf(stderr, "live2d-render: OpenGL ES %s\n", g->renderer().c_str());
+        log_.event("OpenGL ES %s", g->renderer().c_str());
         gpu_ = std::move(g);
     }
     if (!gpu_->size(r.w, r.h, &err)) return reply_error("open", err);
@@ -309,6 +343,8 @@ void Service::open_model(const cr::Json &m)
             cr_.reset(new cr::Client("live2d-render", opt_.cluster_socket));
             cr_->on_layer = [this](uint32_t ref, const std::string &state, const std::string &why) {
                 if (ref != ref_) return;
+                log_.event("cluster-render: her layer %s%s%s", state.c_str(), why.empty() ? "" : ": ", why.c_str());
+                if (shown_ && state != "shown") anomaly("cluster-render: her layer " + state + (why.empty() ? "" : ": " + why));
                 send(cr::json_object({{"t", "\"layer\""}, {"state", cr::json_quote(state)}, {"reason", cr::json_quote(why)}}));
             };
             cr_->on_status = [this](const std::string &text) {
@@ -317,17 +353,24 @@ void Service::open_model(const cr::Json &m)
                 status_answered_ = now;
                 display_known_ = true;
                 if (up == -2) display_since_ = kLongAgo;   /* no display service line: not a car, nothing to wait for */
-                else if (up < 0) display_since_ = kNotUp;
+                else if (up < 0) {
+                    if (shown_ && display_since_ != kNotUp) anomaly("the KOMBI's display went while she drew");
+                    display_since_ = kNotUp;
+                }
                 else if (display_since_ == kNotUp || display_since_ == kLongAgo || std::llabs(display_since_ - (now - up * 1000LL)) > 3000)
                     display_since_ = now - up * 1000LL;
             };
             cr_->on_target = [this](const std::string &target, const std::string &state, const std::string &,
                                     const std::string &) {
-                if (target == req_.target && state == "unavailable") display_since_ = kNotUp;
+                if (target == req_.target && state == "unavailable") {
+                    if (shown_ && display_since_ != kNotUp) anomaly("cluster-render: target " + target + " unavailable while she drew");
+                    display_since_ = kNotUp;
+                }
             };
             cr_->on_error = [this](const std::string &op, uint32_t ref, const std::string &why) {
                 if (ref && ref != ref_) return;
                 reply_error("cluster-render " + op, why);
+                anomaly("cluster-render refused " + op + ": " + why);
             };
         }
         lo_ = cr::LayerOptions();
@@ -356,7 +399,7 @@ void Service::open_model(const cr::Json &m)
     frames_ = ticks_ = 0;
     s_update_ = s_draw_ = s_read_ = s_physics_ = s_core_ = 0;
     const double ms = now_fms() - t0;
-    fprintf(stderr, "live2d-render: opened %s (%d parameters) in %.0f ms\n", r.model.c_str(), (int)ids.size(), ms);
+    log_.event("opened %s (%d parameters) in %.0f ms", r.model.c_str(), (int)ids.size(), ms);
     std::vector<std::pair<std::string, std::string>> kv = {{"t", "\"opened\""},
                                                            {"params", fmt("%.0f", (double)ids.size())},
                                                            {"ms", fmt("%.0f", ms)},
@@ -368,7 +411,7 @@ void Service::open_model(const cr::Json &m)
         if (glue_.gpu_bytes) glue_.gpu_bytes(model_, g);
         const long long picture = (long long)r.w * r.h * 7;
         const double mib = 1024.0 * 1024.0;
-        fprintf(stderr, "live2d-render: GPU memory %.1f MiB (textures %.1f, masks %.1f, buffers %.1f, picture %.1f)%s\n",
+        log_.event("GPU memory %.1f MiB (textures %.1f, masks %.1f, buffers %.1f, picture %.1f)%s",
                 (g[0] + g[1] + g[2] + picture) / mib, g[0] / mib, g[1] / mib, g[2] / mib, picture / mib,
                 glue_.gpu_bytes ? "" : "; the glue doesn't count the model's (make glue)");
         kv.push_back({"gpu_bytes", fmt("%.0f", (double)(g[0] + g[1] + g[2] + picture))});
@@ -398,6 +441,7 @@ void Service::open_model(const cr::Json &m)
 
 void Service::handle(const std::string &line)
 {
+    sec_.msgs++;
     cr::Json m;
     if (!cr::parse_json(line, &m)) return reply_error("message", "not a flat JSON object");
     const std::string t = m.count("t") ? m["t"] : "";
@@ -461,20 +505,20 @@ void Service::handle(const std::string &line)
         get("x", &x);
         get("y", &y);
         if (!glue_.set_wind || !glue_.set_wind_params) {
-            if (!wind_told_) fprintf(stderr, "live2d-render: the Cubism glue has no wind (make glue, make deploy-sdk)\n");
+            if (!wind_told_) log_.event("the Cubism glue has no wind (make glue, make deploy-sdk)");
             wind_told_ = true;
             return;
         }
         if (!model_) return;
         if (m.count("params") && m["params"] != wind_params_[g]) {
             wind_params_[g] = m["params"];
-            fprintf(stderr, "live2d-render: wind group %d moves %d of the parameters named\n", g,
+            log_.event("wind group %d moves %d of the parameters named", g,
                     glue_.set_wind_params(model_, g, wind_params_[g].c_str()));
         }
         glue_.set_wind(model_, g, x, y);
         /* "weighted" and "weight": those parameters take only that much of the wind (an older glue: all of it) */
         if (m.count("weighted") && glue_.set_wind_weight)
-            fprintf(stderr, "live2d-render: %d of the parameters named take %s of the wind\n",
+            log_.event("%d of the parameters named take %s of the wind",
                     glue_.set_wind_weight(model_, m["weighted"].c_str(),
                                           m.count("weight") ? (float)atof(m["weight"].c_str()) : 1.0f),
                     m.count("weight") ? m["weight"].c_str() : "1");
@@ -489,7 +533,7 @@ void Service::handle(const std::string &line)
          * systemd's socket starts it again at the app's next connect (a few seconds) */
         close_model();
         guard_.reset();
-        fprintf(stderr, "live2d-render: restart asked: crash guard cleared, exiting\n");
+        log_.event("restart asked: crash guard cleared, exiting");
         send(cr::json_object({{"t", "\"restarting\""}}));
         g_stop = 1;
         return;
@@ -535,7 +579,9 @@ bool Service::collect(double now)
             done += (size_t)k;
         }
     } else if (cr_ && ref_) {
-        cr_->frame(ref_, &atlas_, frame_id_++);
+        sec_.bytes += atlas_.size();
+        if (cr_->frame(ref_, &atlas_, frame_id_++)) sec_.sent++;
+        else sec_.refused++;
     }
     frames_++;
     return true;
@@ -578,6 +624,11 @@ void Service::draw_frame()
     pending_at_ = now_fms();
     const double a3 = pending_at_;
     ticks_++;
+    sec_.ticks++;
+    sec_.work_max = std::max(sec_.work_max, a3 - a0);
+    if (a3 - a0 > 3.0 * period && settled())
+        anomaly(sfmt("a frame took %.0f ms (update %.0f, collect %.0f, draw %.0f) of %.0f", a3 - a0, a1 - a0, a2 - a1,
+                    a3 - a2, period));
     s_update_ += a1 - a0;
     s_read_ += a2 - a1;
     s_draw_ += a3 - a2;
@@ -594,6 +645,8 @@ void Service::stats(int64_t now)
                     "%.0f%% of a %.0f ms frame\n",
             frames_ / secs, s_update_ / n, s_physics_ / n, s_core_ / n, s_draw_ / n, s_read_ / n, busy,
             1000.0 / req_.fps);
+    log_.trace(now, "%.1f fps, update %.2f ms (physics %.2f, Core %.2f), draw %.2f ms, read %.2f ms", frames_ / secs,
+               s_update_ / n, s_physics_ / n, s_core_ / n, s_draw_ / n, s_read_ / n);
     send(cr::json_object({{"t", "\"stats\""},
                           {"fps", fmt("%.1f", frames_ / secs)},
                           {"update", fmt("%.2f", s_update_ / n)},
@@ -617,19 +670,19 @@ bool Service::display_ready(int64_t now)
     if (!display_known_ && now - opened_at_ > 10000) {
         display_known_ = true;
         display_since_ = kLongAgo;
-        fprintf(stderr, "live2d-render: cluster-render doesn't say how long the display has been up: drawing\n");
+        log_.event("cluster-render doesn't say how long the display has been up: drawing");
     }
     const bool ready = display_known_ && display_since_ != kNotUp && now - display_since_ >= opt_.display_wait_s * 1000LL;
     if (ready == display_held_ && display_known_) {
         if (ready) {
             if (display_since_ != kLongAgo)
-                fprintf(stderr, "live2d-render: the KOMBI's display has been up %lld s: drawing\n",
+                log_.event("the KOMBI's display has been up %lld s: drawing",
                         (long long)((now - display_since_) / 1000));
         } else if (display_since_ != kNotUp)
-            fprintf(stderr, "live2d-render: the KOMBI's display has been up %lld s: her frames wait until %d s\n",
+            log_.event("the KOMBI's display has been up %lld s: her frames wait until %d s",
                     (long long)((now - display_since_) / 1000), opt_.display_wait_s);
         else
-            fprintf(stderr, "live2d-render: the KOMBI's display isn't up: her frames wait until it has been for %d s\n",
+            log_.event("the KOMBI's display isn't up: her frames wait until it has been for %d s",
                     opt_.display_wait_s);
         display_held_ = !ready;
     }
@@ -642,10 +695,13 @@ void Service::apply_shown(bool on)
 {
     if (on == shown_) return;
     shown_ = on;
+    if (on) shown_at_ = now_ms();
     if (cr_ && ref_) {
         lo_.visible = on;
         cr_->set(ref_, lo_);
+        sec_.sets++;
     }
+    log_.event("drawing %s", on ? "on" : "off");
     send(cr::json_object({{"t", "\"drawing\""}, {"on", on ? "1" : "0"}}));
 }
 
@@ -675,10 +731,29 @@ void Service::warm()
                  dt > 0.2f ? 0.2f : dt, &ph, &co);
 }
 
+/* A line a second in the history while a model is open: written out only on an anomaly (log_.dump) */
+void Service::second(int64_t now)
+{
+    if (now - sec_.at < 1000) return;
+    if (model_) {
+        const long long up = display_since_ == kNotUp ? -1 : display_since_ == kLongAgo ? -2 : (now - display_since_) / 1000;
+        log_.trace(now,
+                   "%s; frames drawn %d, sent %d (%zu KB), refused %d; work %.0f ms at most; late %d (%.0f ms at "
+                   "most); sets %d; app messages %d; display up %s; cluster-render %s",
+                   shown_ ? "drawing" : visible_ ? "waiting" : "hidden", sec_.ticks, sec_.sent, sec_.bytes / 1024,
+                   sec_.refused, sec_.work_max, sec_.late, sec_.late_max, sec_.sets, sec_.msgs,
+                   up == -1 ? "no" : up == -2 ? "(not told)" : (std::to_string(up) + " s").c_str(),
+                   cr_ && cr_->fd() >= 0 ? "connected" : "not connected");
+    }
+    sec_ = Second();
+    sec_.at = now;
+}
+
 int Service::run(int listen_fd, bool activated)
 {
     guard_.start();
-    if (!guard_.refusal().empty()) fprintf(stderr, "live2d-render: %s\n", guard_.refusal().c_str());
+    log_.event("%s started", LIVE2D_RENDER_VERSION);
+    if (!guard_.refusal().empty()) log_.event("%s", guard_.refusal().c_str());
     int64_t idle_since = now_ms();
     while (!g_stop) {
         const int64_t now = now_ms();
@@ -707,7 +782,7 @@ int Service::run(int listen_fd, bool activated)
             int c = accept4(listen_fd, nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK);
             if (c >= 0) {
                 if (client_ >= 0) {
-                    fprintf(stderr, "live2d-render: a new app connected; the last one's model goes\n");
+                    log_.event("a new app connected; the last one's model goes");
                     drop_client();
                 }
                 client_ = c;
@@ -741,9 +816,16 @@ int Service::run(int listen_fd, bool activated)
              * more than cluster-render's 30 a second shows */
             const double period = 1000.0 / (req_.fps ? req_.fps : 15);
             next_ += period;
-            if (next_ < now_fms()) next_ = now_fms() + period;
+            const double behind = now_fms() - next_;
+            if (behind > 0) {
+                sec_.late++;
+                sec_.late_max = std::max(sec_.late_max, behind);
+                if (behind > 3.0 * period && settled()) anomaly(sfmt("her frames fell %.0f ms behind", behind));
+                next_ = now_fms() + period;
+            }
         }
         stats(now_ms());
+        second(now_ms());
         if (client_ >= 0 || model_) idle_since = now_ms();
         else if (activated && opt_.idle_exit_s > 0 && now_ms() - idle_since > opt_.idle_exit_s * 1000LL) break;
     }
@@ -758,7 +840,7 @@ int Service::run(int listen_fd, bool activated)
 int Service::bake(const std::string &path)
 {
     FILE *f = fopen(path.c_str(), "r");
-    if (!f) { fprintf(stderr, "live2d-render: --bake: can't read %s\n", path.c_str()); return 1; }
+    if (!f) { log_.event("--bake: can't read %s", path.c_str()); return 1; }
     bake_ = true;
     g_clock_ms = 1e6;
     char *buf = nullptr;
@@ -789,7 +871,7 @@ int Service::bake(const std::string &path)
         written += frames_ - before;
     }
     close_model();
-    fprintf(stderr, "live2d-render: --bake: %d frames written\n", written);
+    log_.event("--bake: %d frames written", written);
     return 0;
 }
 
@@ -831,9 +913,10 @@ int main(int argc, char **argv)
         else if (a == "--idle-exit") { std::string s; val(&s); o.idle_exit_s = atoi(s.c_str()); }
         else if (a == "--display-wait") { std::string s; val(&s); o.display_wait_s = atoi(s.c_str()); }
         else if (a == "--bake") { val(&o.bake); o.to_stdout = true; }
+        else if (a == "--log") val(&o.log_file);
         else {
             fprintf(stderr, "usage: live2d-render [--socket PATH] [--sdk DIR] [--state DIR] [--cluster-socket PATH] "
-                            "[--software] [--stdout] [--idle-exit S] [--display-wait S] [--bake FILE]\n");
+                            "[--software] [--stdout] [--idle-exit S] [--display-wait S] [--bake FILE] [--log FILE]\n");
             return 1;
         }
     }

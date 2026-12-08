@@ -99,6 +99,11 @@ const { isNum, mib } = require("./util");
 
 const THEME_CHECK_MS = 60000; // the Auto theme's sunrise / sunset check
 const STATUS_MS = 5000; // the status line's refresh
+// the app's own watch: its loop checked this often, one line a second into the log's history (log.trace), and the
+// history written out (log.dump) on an anomaly: the loop stalling LAG_ANOMALY_MS, the KOMBI's display lost, a layer
+// in error, cluster-render gone
+const WATCH_MS = 250;
+const LAG_ANOMALY_MS = 1000;
 const FLASH_RPM = 150; // the shift light blinks from this far under the redline
 const FLASH_HALF_MS = 62.5; // the shift light's blink: on and off this long each (8 Hz)
 
@@ -472,6 +477,7 @@ class HudApp {
       this.log.warn(
         "cluster-render disconnected" + tag + ", client will retry",
       );
+      this.log.dump("cluster-render disconnected" + tag);
       this._status();
     });
     client.on("layer", (ref, state, reason) => {
@@ -493,12 +499,16 @@ class HudApp {
             state +
             (reason ? ": " + reason : ""),
         );
+        if (state === "error") this.log.dump("layer " + ref + tag + (widgetId ? " (" + widgetId + ")" : "") + " in error" + (reason ? ": " + reason : ""));
       }
       this._statusSoon();
     });
     client.on("target", (name, state, holder, reason, guideOff, disabled) => {
       if (name !== this.target) return;
+      const was = this.targetState && this.targetState.state;
       this.targetState = { state, holder, reason, disabled: !!disabled };
+      // the KOMBI's display gone from under a shown target: what the app saw before it
+      if (was === "shown" && state === "unavailable") this.log.dump("target " + name + tag + " lost: " + (reason || state));
       if (this.kombiFaults) this.kombiFaults.display(state, reason);
       this.log.info(
         "target " +
@@ -575,6 +585,8 @@ class HudApp {
       () => this._guard("status", () => this._status()),
       STATUS_MS,
     );
+    this.watchAt = Date.now();
+    this.watchTimer = setInterval(() => this._guard("watch", () => this._watch()), WATCH_MS);
     this._status();
     this._startDme();
     if (this.config.kombiFaults) {
@@ -601,6 +613,7 @@ class HudApp {
     clearInterval(this.tickTimer);
     clearInterval(this.themeTimer);
     clearInterval(this.statusTimer);
+    clearInterval(this.watchTimer);
     clearInterval(this.dmeTimer);
     if (this.kombiFaults) this.kombiFaults.stop();
     if (this.driveRecord) this.driveRecord.stop();
@@ -614,6 +627,45 @@ class HudApp {
     });
     this.clients.forEach((client) => client.close());
     this.atlases.clear();
+  }
+
+  /**
+   * The app's watch (WATCH_MS): how late its loop ran, a line a second into the log's history (the loop's worst lag,
+   * the speed, the target's state, its layers shown), and the history written out when the loop stalled.
+   * @returns {void}
+   * @this {App}
+   */
+  _watch() {
+    const now = Date.now(),
+      lag = Math.max(0, now - (this.watchAt || now) - WATCH_MS);
+    this.watchAt = now;
+    this.lagMax = Math.max(this.lagMax || 0, lag);
+    if (lag >= LAG_ANOMALY_MS) {
+      this.log.warn("the app's loop stalled " + lag + " ms");
+      this.log.dump("the app's loop stalled " + lag + " ms");
+    }
+    this.watchN = ((this.watchN || 0) + 1) % Math.round(1000 / WATCH_MS);
+    if (this.watchN) return;
+    const refs = this._layerRefs();
+    let shown = 0;
+    refs.forEach((r) => {
+      const st = this.layerStates.get(r.key);
+      if (st && st.state === "shown") shown++;
+    });
+    const speed = this._raw("speed");
+    this.log.trace(
+      "app: loop lag " + this.lagMax + " ms at most, speed " + (typeof speed === "number" ? Math.round(speed) : "-") +
+        ", target " + ((this.targetState && this.targetState.state) || "-") + ", layers shown " + shown + " of " + refs.length,
+    );
+    // what we asked of cluster-render this second, per connection: messages by op and bytes
+    this.clients.forEach((client, i) => {
+      if (!client.takeCounts) return;
+      const c = client.takeCounts(),
+        ops = Object.keys(c.ops).sort().map((k) => k + " " + c.ops[k]);
+      if (ops.length || c.bytes)
+        this.log.trace("sent cluster-render" + (i ? " (" + i + ")" : "") + ": " + (ops.join(", ") || "-") + "; " + Math.round(c.bytes / 1024) + " KB");
+    });
+    this.lagMax = 0;
   }
 
   /**

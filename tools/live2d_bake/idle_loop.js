@@ -64,7 +64,7 @@ const hud = {
   _turnSide: () => 0,
   setting: () => undefined,
   target: "hud",
-  log: { info() {}, warn() {} },
+  log: { info() {}, warn() {}, trace() {}, dump() {} },
 };
 
 /**

@@ -72,6 +72,13 @@ const log = {
   error: (...args) => console.warn(tag + "ERROR " + fmt(args)),
   debug: () => {},
 };
+// as the car's log (kit/runtime/history.js): trace kept in memory, written out by dump
+require(path.join(__dirname, "..", "kit", "runtime", "history.js")).addHistory(
+  log,
+  (t, s) => console.log(tag + "TRACE " + new Date(t).toISOString().slice(11, 23) + " " + s),
+  (s) => console.warn(tag + "WARN " + s),
+  fmt,
+);
 // As on the car, an uncaught exception ends the app (kit/mgu.js): the bench shows the exit.
 process.on("uncaughtException", (err) => {
   log.error(

@@ -281,6 +281,10 @@ function runLive(stage, dataDir) {
     const fmt = (a) => a.map((x) => (x && x.stack) ? x.stack : (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(' ');
     const log = {};
     ['error', 'warn', 'info', 'debug'].forEach((l) => { log[l] = (...a) => { if (l !== 'debug' || process.env.MGU_DEBUG) send({ t: 'log', l, s: fmt(a) }); }; });
+    // as the car's log (kit/runtime/history.js): trace kept in memory, written out by dump
+    require(path.join(__dirname, '..', 'runtime', 'history.js')).addHistory(log,
+        (t, s) => send({ t: 'log', l: 'info', s: 'TRACE ' + new Date(t).toISOString().slice(11, 23) + ' ' + s }),
+        (s) => send({ t: 'log', l: 'warn', s }), fmt);
     console.log = log.info; console.info = log.info; console.warn = log.warn; console.error = log.error;
     fs.mkdirSync(dataDir, { recursive: true });
     // software path frames (renderer setting "software", or before the renderer is up): a few a second
