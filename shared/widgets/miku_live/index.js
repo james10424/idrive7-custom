@@ -268,7 +268,8 @@ function loadFiles(hud, widget) {
 
 /**
  * hud.liveDrawing: whether she's drawing on screen (live2d-render's "drawing", or an older one's recent stats, and her
- * layer shown), held LIVE_GONE_MS after she stops. The baked Miku's "untilLive" layers show while it's false.
+ * layer shown), held LIVE_GONE_MS after her layer goes (a slot lock), not after live2d-render says her frames
+ * stopped. The stand-in's "untilLive" layers show while it's false.
  * @param {HudApp} hud
  * @param {WidgetState & MikuLiveState} state
  * @param {number} now
@@ -278,6 +279,8 @@ function liveOn(hud, state, now) {
   const live = state.live,
     drawing = state.knowsDrawing ? !!state.drawing : !!state.statsSeenAt && now - state.statsSeenAt < STATS_DRAWING_MS;
   if (live && live.connected && drawing && state.layer === "shown") state.liveOnAt = now;
+  // live2d-render saying her frames stopped (waiting for the KOMBI again) needs no hold: the stand-in at once
+  else if (live && live.connected && state.knowsDrawing && !state.drawing) state.liveOnAt = 0;
   hud.liveDrawing = !!state.liveOnAt && now - state.liveOnAt < LIVE_GONE_MS;
 }
 
