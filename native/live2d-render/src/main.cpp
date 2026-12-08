@@ -168,7 +168,7 @@ class Service {
 public:
     explicit Service(const Options &o) : opt_(o), guard_(o.state)
     {
-        if (o.bake.empty()) log_.open(o.log_file, 1024 * 1024);
+        if (o.bake.empty()) log_.open(o.log_file, 4 * 1024 * 1024);
     }
 
     int run(int listen_fd, bool activated);
@@ -350,6 +350,7 @@ void Service::open_model(const cr::Json &m)
             cr_->on_status = [this](const std::string &text) {
                 const int up = l2r::display_up_s(text);
                 const int64_t now = now_ms();
+                log_.detail(now, "cluster-render status: display up %d s", up);
                 status_answered_ = now;
                 display_known_ = true;
                 if (up == -2) display_since_ = kLongAgo;   /* no display service line: not a car, nothing to wait for */
@@ -442,6 +443,7 @@ void Service::open_model(const cr::Json &m)
 void Service::handle(const std::string &line)
 {
     sec_.msgs++;
+    log_.detail(now_ms(), "app: %.160s", line.c_str());
     cr::Json m;
     if (!cr::parse_json(line, &m)) return reply_error("message", "not a flat JSON object");
     const std::string t = m.count("t") ? m["t"] : "";
@@ -580,8 +582,13 @@ bool Service::collect(double now)
         }
     } else if (cr_ && ref_) {
         sec_.bytes += atlas_.size();
-        if (cr_->frame(ref_, &atlas_, frame_id_++)) sec_.sent++;
+        const uint64_t id = frame_id_++;
+        const size_t bytes = atlas_.size();
+        const bool ok = cr_->frame(ref_, &atlas_, id);
+        if (ok) sec_.sent++;
         else sec_.refused++;
+        log_.detail(now_ms(), "sent frame %llu to layer %u: %zu bytes%s", (unsigned long long)id, ref_, bytes,
+                    ok ? "" : " (refused)");
     }
     frames_++;
     return true;
@@ -665,6 +672,7 @@ bool Service::display_ready(int64_t now)
     if (now - status_asked_ >= 1000) {
         status_asked_ = now;
         cr_->request_status();
+        log_.detail(now, "sent status request");
     }
     /* a cluster-render that never answers isn't waited for */
     if (!display_known_ && now - opened_at_ > 10000) {
@@ -700,6 +708,8 @@ void Service::apply_shown(bool on)
         lo_.visible = on;
         cr_->set(ref_, lo_);
         sec_.sets++;
+        log_.detail(now_ms(), "sent set layer %u: visible %d, %ux%u at %d,%d z %d", ref_, on ? 1 : 0, lo_.w, lo_.h, lo_.x,
+                    lo_.y, lo_.z);
     }
     log_.event("drawing %s", on ? "on" : "off");
     send(cr::json_object({{"t", "\"drawing\""}, {"on", on ? "1" : "0"}}));

@@ -41,7 +41,7 @@ const LOG_FILE = path.join(DATA_DIR, SPEC.id + '.log');
 const RUN_TAG = Date.now().toString(36);
 // drop drawn frames left by earlier runs
 try { fs.readdirSync(RHMI_RES).filter((f) => /^dyn_/.test(f)).forEach((f) => { try { fs.unlinkSync(path.join(RHMI_RES, f)); } catch (e) {} }); } catch (e) {}
-const LOG_FILE_BYTES = 1024 * 1024; // then renamed to .1 (replacing it): 2 MB at most
+const LOG_FILE_BYTES = 4 * 1024 * 1024; // then renamed to .1 (replacing it): 8 MB at most; tools/fetch_logs.sh empties both
 function fileLog(level, msg, time) {
     try {
         const st = fs.existsSync(LOG_FILE) ? fs.statSync(LOG_FILE) : null;

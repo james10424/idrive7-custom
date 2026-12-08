@@ -194,11 +194,14 @@ and she takes over from the stand-in without a swing.
 
 Since 0.1.16 live2d-render keeps its own log, `/var/opt/live2d-render/log/live2d-render.log` (`--log FILE`, `""`
 for none): its events (opened, drawing on / off, the KOMBI's display, cluster-render's layer state and errors), the
-car's journal keeping only minutes. Past 1 MB it becomes `live2d-render.log.1`, replacing it: 2 MB at most.
+car's journal keeping only minutes. Past 4 MB it becomes `live2d-render.log.1`, replacing it: 8 MB at most.
+`tools/fetch_logs.sh root@$CAR_IP` copies it to the Mac and empties it, with the apps' and cluster-render's.
 
 A line a second while a model is open (frames drawn, sent to cluster-render and refused, bytes sent, the slowest
 frame's work, late frames, layer sets, app messages, the display's uptime) and the 5 s stats are kept in memory
-only, the last 60 s, and written to the log on an anomaly, at once, each line once at most:
+only, the last 60 s, and so is every frame, layer set and status request sent to cluster-render and every app
+message, the last 10 s; all written to the log on an anomaly, at once, in the order they came, each line once at
+most:
 
 - the KOMBI's display gone, or her target unavailable, while she drew
 - cluster-render refusing something, or her layer leaving `shown` while she drew

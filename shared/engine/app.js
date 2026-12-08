@@ -447,6 +447,7 @@ class HudApp {
         connIndex ? this.ctx.spec.id + "_" + (connIndex + 1) : this.ctx.spec.id,
         this.socketPath,
       );
+      client.onSent = (text) => this.log.detail && this.log.detail("sent" + (connIndex ? " (" + connIndex + ")" : "") + ": " + text);
       this.clients.push(client);
       this._wireClientEvents(client, connIndex);
       if (this.started) {

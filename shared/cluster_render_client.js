@@ -259,17 +259,26 @@ class ClusterRender extends EventEmitter {
     }
 
     _send(obj) {
-        if (this.sock && this.connected) this._count(obj.op, 0);
-        this._write(jsonMessage(obj));
+        if (this.sock && this.connected) {
+            this._count(obj.op, 0);
+            if (this.onSent) {
+                const text = JSON.stringify(obj);
+                this.onSent(text.length > 400 ? text.slice(0, 400) + '... (' + text.length + ' chars)' : text);
+            }
+        }
+        this._write(jsonMessage(obj), true);
     }
 
-    _write(m) {
+    _write(m, json) {
         if (!this.sock || !this.connected) return;
+        if (!json && this.onSent) this.onSent('binary ' + m.length + ' bytes');
         this._count(null, m.length);
-        if (!this.sock.write(m)) { this.blocked = true; this._count('blocked', 0); }
+        if (!this.sock.write(m)) { this.blocked = true; this._count('blocked', 0); if (this.onSent) this.onSent('socket full'); }
     }
 
-    /* (idrive7-custom change, not upstream's) what this client sent since the last takeCounts(): messages by op,
+    /* (idrive7-custom change, not upstream's) onSent(text), when set: every message as it goes (JSON as sent, long
+     * ones cut; frames as ref, rects and bytes, never their pixels), for the log's last seconds before an anomaly.
+     * What this client sent since the last takeCounts(): messages by op,
      * frames, bytes and the times the socket was full, for the app's per-second history */
     _count(op, bytes) {
         const c = this.counts || (this.counts = { ops: {}, bytes: 0 });
@@ -311,6 +320,9 @@ class ClusterRender extends EventEmitter {
             l.dirty = [];
             l.dirtyBytes = 0;
             this._count('image', msg.length);
+            if (this.onSent)
+                this.onSent('image ' + ref + ': ' + (!rects.length ? 'whole' : rects.map((r) => r.w + 'x' + r.h + '@' + r.x + ',' + r.y).join(' ')) +
+                    ', ' + msg.length + ' bytes');
             if (!this.sock.write(msg)) { this.blocked = true; this._count('blocked', 0); }
         });
         for (const ref of Array.from(this.pendingFrames.keys())) {
@@ -318,6 +330,7 @@ class ClusterRender extends EventEmitter {
             const m = this.pendingFrames.get(ref);
             this.pendingFrames.delete(ref);
             this._count('video', m.length);
+            if (this.onSent) this.onSent('video frame ' + ref + ', ' + m.length + ' bytes');
             if (!this.sock.write(m)) { this.blocked = true; this._count('blocked', 0); }
         }
     }

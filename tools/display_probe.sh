@@ -166,7 +166,7 @@ echo "fetching logs"
 ssh "$CAR" "cat $CR_LOG.1 $CR_LOG 2>/dev/null" > "$OUT/cluster-render.log" || true
 ssh "$CAR" "journalctl -u cluster-render -u live2d-render --since '-6h' --no-pager 2>/dev/null" > "$OUT/journal.txt" || true
 for app in custom_hud custom_cluster; do
-    # the whole log and the one before it (1 MB each at most), with any anomaly's history in them
+    # the whole log and the one before it (4 MB each at most), with any anomaly's history in them
     ssh "$CAR" "for f in $OAP/*/data/$app.log; do cat \$f.1 \$f 2>/dev/null; done" > "$OUT/$app.log" || true
 done
 L2R_LOG=/var/opt/live2d-render/log/live2d-render.log

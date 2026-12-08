@@ -88,20 +88,36 @@ void Logbook::trace(int64_t now_ms, const char *fmt, ...)
     while (!hist_.empty() && (hist_.size() > kMaxLines || hist_.front().at < now_ms - kHistoryMs)) hist_.pop_front();
 }
 
+void Logbook::detail(int64_t now_ms, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    const std::string text = vformat(fmt, ap);
+    va_end(ap);
+    detail_.push_back({now_ms, ++seq_, wall_time() + " " + text});
+    while (!detail_.empty() && (detail_.size() > kMaxDetail || detail_.front().at < now_ms - kDetailMs))
+        detail_.pop_front();
+}
+
 bool Logbook::dump(int64_t now_ms, const std::string &reason)
 {
     size_t n = 0;
     std::string all;
-    for (const Line &l : hist_)
-        if (l.at >= now_ms - kHistoryMs && l.seq > written_) {
+    /* the two in the order they came: both are in seq order */
+    auto h = hist_.begin(), d = detail_.begin();
+    while (h != hist_.end() || d != detail_.end()) {
+        const bool take_h = d == detail_.end() || (h != hist_.end() && h->seq < d->seq);
+        const Line &l = take_h ? *h++ : *d++;
+        if (l.at >= now_ms - (take_h ? kHistoryMs : kDetailMs) && l.seq > written_) {
             all += l.text + "\n";
             n++;
         }
+    }
     if (!n) {
         event("anomaly: %s (its history went out with the one before)", reason.c_str());
         return false;
     }
-    written_ = hist_.back().seq;
+    written_ = seq_;
     event("anomaly: %s; the history of the last %lld s not yet written (%zu lines) follows", reason.c_str(),
           (long long)(kHistoryMs / 1000), n);
     write(all);

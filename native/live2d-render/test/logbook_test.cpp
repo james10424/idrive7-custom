@@ -40,6 +40,14 @@ int main(int argc, char **argv)
     assert(b.dump(71000, "third"));                  /* at once, the two new lines only */
     assert(slurp(path).find("anomaly: third; the history of the last 60 s not yet written (2 lines) follows") !=
            std::string::npos);
+    /* detail lines: the last 10 s only, in order with the seconds */
+    b.detail(72000, "sent old");
+    b.trace(85000, "second 85");
+    b.detail(85500, "sent new");
+    assert(b.dump(86000, "fourth"));
+    s = slurp(path);
+    assert(s.find("sent old") == std::string::npos);
+    assert(s.find("second 85\n") < s.find("sent new\n") && s.find("sent new\n") != std::string::npos);
     for (int i = 0; i < 100; i++) b.event("filler line %d to pass the cap", i);
     assert(slurp(path + ".1").size() > 0 && slurp(path).size() <= 4096);
     puts("logbook_test: ok");
