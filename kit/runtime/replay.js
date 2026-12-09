@@ -17,6 +17,16 @@ class Replay {
         this.i = 0;
     }
 
+    /**
+     * Plays the loop as if it began at wall-clock t0 (ms): the bench's progress bar seeks with it, and every app
+     * on the bench gets the same t0, so they play the same moment.
+     * @param {number} t0
+     */
+    start(t0) { this.t0 = t0; this.i = 0; }
+
+    /** ms into the loop now, and the loop's length. */
+    position(now) { now = now || Date.now(); return { t: (now - this.t0) % this.dur, dur: this.dur }; }
+
     /** The recording plays as it was driven; the app's redline doesn't change it. */
     setRedline() {}
 

@@ -1237,6 +1237,8 @@ function yuvToRgba(yuv, w, h, out) {
 
 /** @type {Extract<ToApp, { t: "signals" }>} */
 let signals = { t: "signals", mode: "demo", values: {} };
+/** the wall-clock ms the recorded demo drive's loop began, sent to each app (replay.js start) */
+let demoStart = { t: "demoStart", t0: 0 };
 /** @type {Extract<ToApp, { t: "drive" }>} */
 let drive = { t: "drive", value: null }; // the drive mode buttons (FES actualValueModeDrivingExperience), null = car hasn't said
 /** @type {Extract<ToApp, { t: "nav" }>} */
@@ -1407,6 +1409,9 @@ function startApp(app) {
       );
   });
   child.send(signals);
+  // the recorded demo drive plays from the bench's start, so every app (and one restarted) plays the same moment
+  if (!demoStart.t0) demoStart.t0 = Date.now();
+  child.send(demoStart);
   send({ t: "app", app: app.id, state: "running" });
   log(
     "info",
@@ -1611,6 +1616,14 @@ const web = http.createServer(async (req, res) => {
       values: reqBody.values || {},
     };
     toApps(signals);
+    res.writeHead(204);
+    return res.end();
+  }
+  // the page's demo drive progress bar (and Demo drive picked: from 0): every app's recorded drive to ms in
+  if (req.method === "POST" && url === "/demo-seek") {
+    const reqBody = await body(req);
+    demoStart = { t: "demoStart", t0: Date.now() - Math.max(0, Number(reqBody.ms) || 0) };
+    toApps(demoStart);
     res.writeHead(204);
     return res.end();
   }

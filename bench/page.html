@@ -66,6 +66,7 @@
   details.about .note { margin-top: 4px; }
   #sliders { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; }
   #sliders .row { grid-template-columns: 62px 1fr 40px; gap: 6px; margin: 4px 0; }
+  #demoBar { grid-template-columns: 40px 1fr 84px; }
   @media (min-width: 901px) {
     body:not(.only) { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
     body:not(.only) main { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) 420px; grid-template-rows: minmax(0, 1fr) 150px; grid-template-areas: "stage aside" "log aside"; }
@@ -127,7 +128,8 @@
     </section>
     <section data-tab="signals">
       <h2>Vehicle signals</h2>
-      <div class="seg"><button id="mDemo" class="on">Demo drive</button><button id="mManual">Manual</button></div>
+      <div class="seg"><button id="mDemo" class="on" title="The demo drive, from its start">Demo drive</button><button id="mManual">Manual</button></div>
+      <div class="row" id="demoBar" hidden title="Where the recorded demo drive is (apps/custom_cluster/hud/drives/demo.json, in a loop): drag to play it from there, every app at the same moment"><span>drive</span><input type="range" id="demoPos" min="0" max="1000" step="100" value="0"><output id="demoTime">0:00</output></div>
       <div class="seg" id="scenarios" title="Scenarios (Manual): the speed, its g, the revs and the gear move over time; the indicator cycle runs alongside either, until Stop"><button data-s="accel">0 → 100 km/h in 10 s</button><button data-s="decel">100 → 0 km/h in 10 s</button><button data-s="turns">Indicators OFF / LEFT / RIGHT, 5 s each</button><button data-s="stop">Stop</button></div>
       <div class="seg" id="driveEvents" title="The recorded drive's key events (apps/custom_cluster/hud/drives/demo.json, tools/drive_demo.js), replayed once in Manual: speed, revs, gear, g, boost, temperatures, fuel, the indicators, brake lights and selector as recorded; Stop ends one"></div>
       <div class="seg" id="drive" title="The drive mode buttons: FES statusFESVehicleDynamicSwitchHMI"><button data-v="" class="on">Mode not sent</button><button data-v="4">COMFORT</button><button data-v="1">SPORT</button><button data-v="2">SPORT+</button><button data-v="7">ECO PRO</button></div>
@@ -135,7 +137,7 @@
       <div class="seg" id="assist" title="BMW's HUD driver assistance block: DisplayDataServer functionalLibraryData"><button data-v="" class="on">Assist not sent</button><button data-v="acc">ACC ON</button><button data-v="off">ACC OFF</button><button data-v="noradar" title="A car without the distance sensor: ACC off, GapVehicleDrivingAhead gap 255 (no data), FUNKTION_NICHT_VERFUEGBAR">No radar</button></div>
       <div id="carsw"></div>
       <div id="sliders"></div>
-      <details class="about"><summary>About</summary><div class="note" id="sigNote">Demo drive is the kit's simulator (sim.js). It has no boost signal, so boost reads "--" here, as on a car that does not fill that field.</div></details>
+      <details class="about"><summary>About</summary><div class="note" id="sigNote">Demo drive is the recorded drive (apps/&lt;app&gt;/hud/drives/demo.json, kit/runtime/replay.js) when the apps have one, else the kit's simulator (sim.js), which has no boost signal (boost reads "--", as on a car that does not fill that field). Picking it plays the drive from its start; the bar under it seeks.</div></details>
     </section>
     <section data-tab="layers">
       <h2>Layers</h2>
@@ -950,6 +952,7 @@
       if (msg.app && primaryApp && msg.app !== primaryApp) return;   // the sliders follow the first app
       lastValues = msg.values;
       if (msg.mode !== mode) setMode(msg.mode, true);
+      showDemoPos(msg.values.demoT, msg.values.demoDur);
       if (mode === 'demo') SIGNALS.forEach(([k]) => {
         const value = msg.values[k];
         document.getElementById('o_' + k).textContent = value === null || value === undefined ? '--' : (Math.round(value * 10) / 10);
@@ -1001,10 +1004,30 @@
     });
     document.getElementById('sigNote').textContent = newMode === 'manual'
       ? 'Manual values go in as raw SOME/IP values, the same fields and scaling the car sends (boost through FES displayBoostPressure), and the kit\'s car.js decodes them. Units here: rpm, km/h, deg C, bar.'
-      : 'Demo drive is the kit\'s simulator (sim.js). It has no boost signal, so boost reads "--" here, as on a car that does not fill that field.';
+      : 'Demo drive is the recorded drive (apps/<app>/hud/drives/demo.json, kit/runtime/replay.js) when the apps have one, else the kit\'s simulator (sim.js), which has no boost signal (boost reads "--", as on a car that does not fill that field). Picking it plays the drive from its start; the bar under it seeks.';
+    if (newMode !== 'demo') demoBar.hidden = true;
     if (!fromServer) pushSignals();
   }
-  document.getElementById('mDemo').onclick = () => setMode('demo');
+  // the recorded demo drive's progress bar: follows the first app's replay; dragging it seeks every app's (POST /demo-seek)
+  const demoBar = document.getElementById('demoBar'), demoPos = document.getElementById('demoPos'), demoTime = document.getElementById('demoTime');
+  const DEMO_SEEK_EVERY_MS = 150;   // while dragging, a seek at most this often
+  let demoDragging = false, demoSeekAt = 0;
+  const mmss = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  function showDemoPos(t, dur) {
+    const has = typeof t === 'number' && typeof dur === 'number' && dur > 0;
+    demoBar.hidden = !has || mode !== 'demo';
+    if (!has) return;
+    if (Number(demoPos.max) !== dur) demoPos.max = dur;
+    if (!demoDragging) { demoPos.value = t; demoTime.textContent = mmss(t) + ' / ' + mmss(dur); }
+  }
+  function demoSeek(ms) { demoSeekAt = performance.now(); fetch('/demo-seek', { method: 'POST', body: JSON.stringify({ ms }) }); }
+  demoPos.addEventListener('input', () => {
+    demoDragging = true;
+    demoTime.textContent = mmss(Number(demoPos.value)) + ' / ' + mmss(Number(demoPos.max));
+    if (performance.now() - demoSeekAt >= DEMO_SEEK_EVERY_MS) demoSeek(Number(demoPos.value));
+  });
+  demoPos.addEventListener('change', () => { demoSeek(Number(demoPos.value)); demoDragging = false; });
+  document.getElementById('mDemo').onclick = () => { stopEvent(); setMode('demo'); demoSeek(0); };
   document.querySelectorAll('#drive button').forEach((button) => button.onclick = () => {
     document.querySelectorAll('#drive button').forEach((other) => other.classList.toggle('on', other === button));
     fetch('/drive', { method: 'POST', body: JSON.stringify({ value: button.dataset.v === '' ? null : Number(button.dataset.v) }) });

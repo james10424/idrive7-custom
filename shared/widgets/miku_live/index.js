@@ -47,6 +47,11 @@ const hudData = require("../../hud_data");
  * @property {number[]} [wanderPhase] the wander's random phases (WANDER's three waves each, radians)
  * @property {number[]} [bobPhase] the bob's random phases (BOB's three waves)
  * @property {number} [bobY] px she's moved down in her picture by the bob
+ * @property {{ hist?: Array<{ t: number, v: number, g: number }>, res?: number, open?: ?{ t: number, mag: number, v: number },
+ *   axle?: ?{ t: number, mag: number, v: number } }} [bump]
+ *   the speed bump detector's own (bumpKick)
+ * @property {number} [bumpY] px she's moved down in her picture by a speed bump (a spring)
+ * @property {number} [bumpV] its speed, px/s
  * @property {number} [pitchG] the longitudinal g, eased (the flight path vector's g part)
  * @property {number} [pitchRoad] the road's slope, deg, eased
  * @property {number} [pitchDeg] the flight path vector's height, deg (nose up +)
@@ -164,6 +169,33 @@ const BOB = [3, 0.21];
 const BOB_NOD = 10; // and her head nods with it: down this many degrees (ParamAngleY) at the bob's full dip
 const BOB_BODY = 5; // and her body bends forward with it (ParamBodyAngleY), degrees at the full dip
 const BOB_SEND_PX = 0.1; // an offset moving less than this isn't sent
+// A speed bump bounces her down in her picture (the same "offset" as the bob, and her head nods with it). The car
+// sends no vertical g, but each axle going over a bump pitches the car, and the longitudinal accelerometer reads a
+// short pull back (about -0.1 g for 0.1 to 0.3 s) that the speed doesn't: recorded Dec 7 2026 (drive_2026-12-08.json,
+// 15.7 s and 17.9 s, 5 km/h). So the accelerometer less the speed's own change (over BUMP_DV_MS, judged BUMP_LAG_MS
+// late so the speed after it counts too) past BUMP_G is an axle's jolt, and two of them one wheelbase apart in time
+// (BUMP_WHEELBASE_M at the speed then, BUMP_PAIR_RATIO either way) are a bump: braking, pulling away or a gear
+// change don't come in such pairs, nor last past BUMP_SHORT_MS. Only from BUMP_MIN_KMH to BUMP_MAX_KMH (past it the pair is too close for the
+// 10 Hz signal), and not cornering (the lateral g eased past BUMP_CORNER_G: a corner's exit pull fooled it). The
+// pair kicks a lightly damped spring (BUMP_HZ, BUMP_DAMPING of critical) down BUMP_KICK_PXS px/s at BUMP_FULL_G of
+// jolt; 0.1.45's bounce (pairs of opposite jolts within 300 ms) never showed on the car, and this is from one bump:
+// not tried on the car
+const BUMP_G = 0.07;
+const BUMP_SHORT_MS = 350; // a jolt back under BUMP_G within this: an axle (braking hard into a corner reads longer)
+const BUMP_FULL_G = 0.12;
+const BUMP_DV_MS = 600;
+const BUMP_LAG_MS = 300;
+const BUMP_WHEELBASE_M = 2.85; // the G20's
+const BUMP_PAIR_RATIO = [0.7, 1.4];
+const BUMP_MIN_KMH = 2;
+const BUMP_MAX_KMH = 40;
+const BUMP_CORNER_G = 0.1;
+const BUMP_KICK_PXS = 90;
+const BUMP_HZ = 2.2;
+const BUMP_DAMPING = 0.3;
+const BUMP_MAX_PX = 8;
+const BUMP_NOD = 1.5; // her head nods down this many degrees a px of the bounce
+const BUMP_STEP_S = 0.01; // the spring's step
 // and she rides the F-16 layout's flight path vector up and down (widgets/f16): the road's slope (LaneSlope) plus
 // PITCH_G_DEG a g of longitudinal acceleration (nose up pulling away, down braking): her head tilts with the nose
 // (ParamAngleY) a degree a degree, at most PITCH_HEAD_MAX, and her body half as much (ParamBodyAngleY), at most
@@ -216,6 +248,56 @@ function bob(phase, t, weight) {
   let v = 0;
   for (let w = 0; w < WANDER_MIX.length; w++) v += WANDER_MIX[w] * Math.sin(2 * Math.PI * BOB[1] * WANDER_RATIO[w] * t + phase[w]);
   return BOB[0] * v * weight;
+}
+
+/**
+ * A speed bump's axle jolts (BUMP_*): the latest car sample in, a kick when its second axle goes over.
+ * @param {{ hist?: Array<{ t: number, v: number, g: number }>, res?: number, open?: ?{ t: number, mag: number, v: number },
+ *   axle?: ?{ t: number, mag: number, v: number } }} st
+ * @param {number} now ms
+ * @param {number} gLong the longitudinal g
+ * @param {number} kmh the speed
+ * @param {number} gLatAvg the lateral g, eased
+ * @returns {number} 0, or the kick: 0..1 of a full one
+ */
+function bumpKick(st, now, gLong, kmh, gLatAvg) {
+  const hist = st.hist || (st.hist = []);
+  hist.push({ t: now, v: kmh / 3.6, g: gLong });
+  while (hist.length > 2 && hist[1].t <= now - BUMP_DV_MS) hist.shift();
+  if (hist.length < 3 || now - hist[0].t < BUMP_DV_MS * 0.8) return 0;
+  // the sample BUMP_LAG_MS ago, and the speed's change across the window around it
+  let mid = hist[0];
+  for (const h of hist) if (h.t <= now - BUMP_LAG_MS) mid = h;
+  const accG = (hist[hist.length - 1].v - hist[0].v) / ((now - hist[0].t) / 1000) / 9.81,
+    res = mid.g - accG,
+    was = isNum(st.res) ? st.res : 0;
+  st.res = res;
+  const midKmh = mid.v * 3.6;
+  // a jolt starts past BUMP_G (where it's allowed), and counts once it's back within BUMP_SHORT_MS
+  if (res < -BUMP_G && was >= -BUMP_G) {
+    st.open = midKmh >= BUMP_MIN_KMH && midKmh <= BUMP_MAX_KMH && Math.abs(gLatAvg) <= BUMP_CORNER_G
+      ? { t: mid.t, mag: Math.abs(res), v: mid.v }
+      : null;
+    return 0;
+  }
+  const open = st.open;
+  if (!open) return 0;
+  if (res < -BUMP_G) {
+    open.mag = Math.max(open.mag, Math.abs(res));
+    if (mid.t - open.t > BUMP_SHORT_MS) st.open = null;
+    return 0;
+  }
+  st.open = null;
+  const last = st.axle,
+    gap = last ? (open.t - last.t) / 1000 : 0,
+    expect = BUMP_WHEELBASE_M / Math.max(0.1, (open.v + (last ? last.v : open.v)) / 2);
+  if (last && gap >= expect * BUMP_PAIR_RATIO[0] && gap <= expect * BUMP_PAIR_RATIO[1]) {
+    st.axle = null;
+    return Math.min(1, (last.mag + open.mag) / 2 / BUMP_FULL_G);
+  }
+  // the first axle (or one too far from the last to pair: it starts again)
+  st.axle = open;
+  return 0;
 }
 
 /**
@@ -474,6 +556,19 @@ function drive(hud, state, now) {
   // faded out as her idle loop comes in: it plays only with the expressions on and her head not turned (pose.js)
   const idleShown = y * (1 - Math.min(1, turned * Math.max(1, (state.rig && state.rig.turn && state.rig.turn.steps) || 1)));
   state.bobY = bob(state.bobPhase, now / 1000, 1 - idleShown);
+  // a speed bump kicks her bounce's spring, which settles back in about a second
+  const kick = isNum(data.gLong) && isNum(latKmh) ? bumpKick(state.bump || (state.bump = {}), now, data.gLong, latKmh, state.gLatAvg || 0) : 0;
+  if (kick) hud.log.info("miku live2d: speed bump, bounce " + kick.toFixed(2));
+  const kSpring = Math.pow(2 * Math.PI * BUMP_HZ, 2),
+    cSpring = 2 * BUMP_DAMPING * Math.sqrt(kSpring);
+  state.bumpV = (state.bumpV || 0) + kick * BUMP_KICK_PXS;
+  state.bumpY = state.bumpY || 0;
+  for (let left = dt / 1000; left > 1e-6; left -= BUMP_STEP_S) {
+    const h = Math.min(BUMP_STEP_S, left);
+    state.bumpV += (-kSpring * state.bumpY - cSpring * state.bumpV) * h;
+    state.bumpY = Math.max(-BUMP_MAX_PX, Math.min(BUMP_MAX_PX, state.bumpY + state.bumpV * h));
+  }
+  if (Math.abs(state.bumpY) < 0.01 && Math.abs(state.bumpV) < 0.1) state.bumpY = state.bumpV = 0;
   // the flight path vector's height: the road's slope plus the g's pitch, eased (deg, nose up +)
   const gDead = isNum(data.gLong) ? Math.sign(data.gLong) * Math.max(0, Math.abs(data.gLong) - PITCH_G_DEAD) : 0,
     slopeTo = now - (hud.slopeAt || 0) < PITCH_SLOPE_FRESH_MS && isNum(hud.slopePitch) ? hud.slopePitch : 0;
@@ -483,7 +578,7 @@ function drive(hud, state, now) {
     : slopeTo;
   state.pitchDeg = state.pitchRoad + state.pitchG * PITCH_G_DEG;
   const extra = wander(state.wanderPhase, now / 1000, 1 - y);
-  extra.ParamAngleY = (extra.ParamAngleY || 0) - (BOB_NOD * state.bobY) / BOB[0];   // her head dips as she does
+  extra.ParamAngleY = (extra.ParamAngleY || 0) - (BOB_NOD * state.bobY) / BOB[0] - BUMP_NOD * state.bumpY;   // her head dips as she does
   extra.ParamBodyAngleY = (extra.ParamBodyAngleY || 0) - (BOB_BODY * state.bobY) / BOB[0];   // and her body bends
   // the flight path vector's height tilts her head and body with the nose
   const clampDeg = (/** @type {number} */ v, /** @type {number} */ max) => Math.max(-max, Math.min(max, v));
@@ -651,7 +746,7 @@ module.exports = {
     const list = changes(values, state.sent || (state.sent = {}), SEND_EPS);
     if (list) live.send({ t: "p", v: list });
     // her bob, when live2d-render takes offsets (0.1.1 on)
-    const y = Math.round((state.bobY || 0) * 10) / 10;
+    const y = Math.round(((state.bobY || 0) + (state.bumpY || 0)) * 10) / 10;
     if (!state.noOffset && (force || Math.abs(y - (state.bobSent || 0)) >= BOB_SEND_PX)) {
       state.bobSent = y;
       live.send({ t: "offset", x: 0, y });
@@ -718,5 +813,5 @@ module.exports = {
     hud.liveDrawing = false;
   },
   /** for tests (pose_test.js, tools): her drive state and the open message */
-  test: { drive, openMessage, glanceWeight, bob },
+  test: { drive, openMessage, glanceWeight, bob, bumpKick },
 };

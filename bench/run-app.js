@@ -30,7 +30,8 @@ const Module = require("module");
  *   | { t: "nav", value: string | null }
  *   | { t: "assist", value: "acc" | "off" | "noradar" | null }
  *   | { t: "car", key: string, value: string | null }
- *   | { t: "click", name: string }} ToApp
+ *   | { t: "click", name: string }
+ *   | { t: "demoStart", t0: number }} ToApp
  */
 /**
  * A message to bench/server.js, which adds app (the app id) and passes it on to the page.
@@ -159,6 +160,8 @@ stubSignals.call = (p, method, req, ms) => {
 // the app's HudApp instance, for the values the page shows (hud.js is loaded by the app's main.js)
 /** @type {any} */
 let hud = null;
+/** @type {number} the wall-clock ms the recorded demo drive's loop began (the bench's, the same for every app); 0: the app's own */
+let demoT0 = 0;
 const realLoad = Module._load;
 /**
  * @param {string} req
@@ -693,6 +696,14 @@ setInterval(() => {
   out.fuelL = hud.fuelL;
   out.range = hud.rangeKm;
   out.ambient = hud.ambient;
+  // the recorded demo drive (replay.js): played from the bench's start, and where it is for the page's progress bar
+  const sim = /** @type {any} */ (hud.car).sim;
+  if (sim && sim.position) {
+    if (demoT0 && sim.t0 !== demoT0) sim.start(demoT0);
+    const pos = sim.position();
+    out.demoT = Math.round(pos.t);
+    out.demoDur = Math.round(pos.dur);
+  }
   send({ t: "values", mode, values: out });
 }, VALUES_FEED_MS);
 
@@ -852,6 +863,7 @@ process.on(
     } else if (msg.t === "set") press(msg.key, msg.value);
     else if (msg.t === "click") ui.comp(msg.name).emit("action", {});
     else if (msg.t === "drive") drive = msg.value;
+    else if (msg.t === "demoStart") demoT0 = msg.t0;
     else if (msg.t === "nav") {
       // "not sent" after a value: the app would keep the last state it saw (a route that never ends, the HUD giving way
       // for good), so it hears "no route" once, as from a car that has none, and then nothing
