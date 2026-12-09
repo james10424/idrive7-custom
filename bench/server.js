@@ -152,7 +152,7 @@ const PIXEL_COPIES = 2; // each image counted twice
 // BENCH_DISPLAY_UP=1 starts with it up from the bench's start; the page's KOMBI buttons set it (POST /kombi)
 /** @type {?number} */
 let displayUpAt = process.env.BENCH_DISPLAY_UP ? Date.now() : null;
-const LIVE2D_WAIT_S = 120; // live2d-render's --display-wait
+const LIVE2D_WAIT_S = 30; // live2d-render's --display-wait
 // the KOMBI button "near handoff": this long before live2d-render draws. Like "KOMBI start" it restarts Custom HUD (a
 // car start: Miku Live2D's stand-in unloads for good once live Miku draws, and goes up 5 s after the app builds the
 // layout, its 14 MiB taking a few seconds to arrive), so the stand-in shows for ~10 s before she takes over at 20

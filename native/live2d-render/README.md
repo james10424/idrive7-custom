@@ -175,13 +175,15 @@ KOMBI's display service answers well before it can take a steady video
 stream, it seems.
 
 So live2d-render sends no frames, and keeps her layer hidden, until the KOMBI's
-display service has been up for 120 s (`--display-wait S`, 0 off; 30 s before
-0.1.14, which still lost the KOMBI 1 to 30 s after her frames began, always in
-a drive's first minute, Dec 3 to 7 2026). It asks cluster-render's status every
+display service has been up for 30 s (`--display-wait S`, 0 off). 0.1.14 to
+0.1.16 waited 120 s, after 30 s still lost the KOMBI 1 to 30 s after her frames
+began (Dec 3 to 7 2026), but with 120 it went 7 min 44 s into a drive, the car
+standing (Dec 8 2026): the start's burst isn't the cause, so 0.1.17 is back at
+30 s. It asks cluster-render's status every
 second while a model is open (its `dcsm: ... available for N s` line) and
 counts the wait again whenever the display goes away, so a KOMBI restart
 mid-drive is waited out too. The model opens meanwhile; at a car start she
-shows about 2 minutes after the KOMBI comes up, and the app gets `drawing`
+shows about 30 s after the KOMBI comes up, and the app gets `drawing`
 `on` 1 then (Custom HUD plays her baked idle loop until it does). With no
 display line in the status (a bench's cluster-render) it doesn't wait; with no
 answer at all, it draws after 10 s.

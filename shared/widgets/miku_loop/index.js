@@ -1,6 +1,6 @@
 "use strict";
 /**
- * The "miku_loop" widget: Miku Live2D's stand-in while live2d-render waits for the KOMBI (2 minutes after the
+ * The "miku_loop" widget: Miku Live2D's stand-in while live2d-render waits for the KOMBI (30 s after the
  * display service comes up). Live Miku's idle loop baked from live2d-render itself (tools/live2d_bake/idle_loop.js:
  * stopped, the expressions on, settled physics), played at the bake's rate in a loop and reacting to nothing. Its
  * clock is shared (hud.mikuLoopPhase), so live Miku starts her idle where the stand-in is and the handoff doesn't

@@ -7,12 +7,14 @@
  *   live2d-render [--socket PATH] [--sdk DIR] [--state DIR] [--cluster-socket PATH]
  *                 [--software] [--stdout] [--idle-exit S] [--display-wait S] [--bake FILE]
  *
- * --display-wait (120): no frames, and her layer hidden, until the KOMBI's
+ * --display-wait (30): no frames, and her layer hidden, until the KOMBI's
  * display service has been up this long (cluster-render's status), counted
  * again after it goes away; 0 off. At a car start the KOMBI took her scene and
  * then hung 10 s into her frames, taking its link to the head unit down with
  * it (Nov 15 2026); with 30 s it still went 1 to 30 s after her frames began,
- * only ever in the first minute (Dec 3 to 7 2026). The app is told when her
+ * only ever in the first minute (Dec 3 to 7 2026); with 120 (0.1.14 to 0.1.16)
+ * it went 7 min 44 s into a drive (Dec 8 2026), so the wait is back at 30: the
+ * start's burst isn't the cause. The app is told when her
  * frames start and stop ("drawing"), so it can show something else meanwhile.
  *
  * --software draws with Mesa's software renderer and --stdout writes the 4:2:0
@@ -158,7 +160,7 @@ struct Options {
     std::string cluster_socket = cr::kDefaultSocket;
     bool software = false, to_stdout = false, check = false;
     int idle_exit_s = 60;
-    int display_wait_s = 120;
+    int display_wait_s = 30;
     std::string bake;   /* --bake FILE */
     /* --log FILE ("" none): events and anomalies, capped at 1 MB plus FILE.1 (the journal keeps only minutes) */
     std::string log_file = "/var/opt/live2d-render/log/live2d-render.log";
