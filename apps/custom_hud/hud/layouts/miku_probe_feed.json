@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 2,
+  "name": "Miku Bake + fed video layer (KOMBI drop test)",
+  "_about": "KOMBI drop test 2 (Dec 11 2026): Miku Bake as the miku layout, plus a video layer of live Miku's size and place on a connection of its own (video_probe, feed), fed synthetic noise at about her bandwidth (30 fps, 3 of 4 rows new each frame, about 3 MB/s) from 30 s after it loads, drawn on top at 1% opacity so cluster-render writes it but it doesn't show. A drop means the amount of video is enough, whatever the picture. Base: miku.json, keep in step.",
+  "modes": [
+    "cruise"
+  ],
+  "widgets": [
+    {
+      "id": "girl",
+      "type": "miku",
+      "x": 356,
+      "y": 100,
+      "w": 249,
+      "h": 278,
+      "feet": [
+        480,
+        377
+      ],
+      "point": 60,
+      "balance": 50
+    },
+    {
+      "id": "girl-close",
+      "type": "miku",
+      "part": "close",
+      "x": 356,
+      "y": 100,
+      "w": 249,
+      "h": 278,
+      "feet": [
+        480,
+        377
+      ]
+    },
+    {
+      "id": "video-probe",
+      "type": "video_probe",
+      "feed": true,
+      "x": 356,
+      "y": 100,
+      "w": 324,
+      "h": 278
+    }
+  ]
+}
