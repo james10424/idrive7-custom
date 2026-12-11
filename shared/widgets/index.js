@@ -41,6 +41,7 @@ const TYPES = {
   miku: require("./miku"),
   miku_live: require("./miku_live"),
   miku_loop: require("./miku_loop"),
+  video_probe: require("./video_probe"),
   rdash: require("./rdash"),
   shiftbar: require("./shiftbar"),
   arc: require("./arc"),

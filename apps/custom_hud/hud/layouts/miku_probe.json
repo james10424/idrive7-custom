@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 2,
+  "name": "Miku Bake + empty video layer (KOMBI drop test)",
+  "_about": "KOMBI drop test (Dec 11 2026): Miku Bake as the miku layout, plus a hidden, empty video layer of live Miku's size and place on a connection of its own (video_probe), never sent a frame. Every KOMBI drop had live Miku's video layer, four before she sent a frame; baked Miku never dropped. A drop with this layout means the layer itself is enough. Base: miku.json, keep the two in step.",
+  "modes": [
+    "cruise"
+  ],
+  "widgets": [
+    {
+      "id": "girl",
+      "type": "miku",
+      "x": 356,
+      "y": 100,
+      "w": 249,
+      "h": 278,
+      "feet": [
+        480,
+        377
+      ],
+      "point": 60,
+      "balance": 50
+    },
+    {
+      "id": "girl-close",
+      "type": "miku",
+      "part": "close",
+      "x": 356,
+      "y": 100,
+      "w": 249,
+      "h": 278,
+      "feet": [
+        480,
+        377
+      ]
+    },
+    {
+      "id": "video-probe",
+      "type": "video_probe",
+      "x": 356,
+      "y": 100,
+      "w": 324,
+      "h": 278
+    }
+  ]
+}
