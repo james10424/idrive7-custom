@@ -97,7 +97,7 @@ mgu.run({
         ctx.ui.text("DETAIL", "Live2D Render: " + what);
       });
     });
-    // the instrument cluster (KOMBI) restarted from the menu: standing still, a second press within 5 s
+    // the instrument cluster (KOMBI) restarted from the menu: a second press within 5 s
     // (kit/kombi-reset.js); after a drop that left the cluster without BMW's map and our layers
     const kombiReset = require("./kit/kombi-reset").create(ctx, ctx.log);
     ctx.ui.onClick("BTN_KOMBI_RESTART", () => {

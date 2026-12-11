@@ -4,6 +4,8 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 11 2026
 
+- **Custom HUD 0.1.79, Custom Cluster 0.1.102: Restart instrument cluster at any speed.** Still a second press within 5 s and at most once a minute, but no longer only standing still (and no speed reading is needed). Confirmed on the car Dec 11 2026: after a drop it brought BMW's map and our layers back without a car restart.
+
 - **Custom HUD 0.1.78, Custom Cluster 0.1.101: Restart instrument cluster in both apps' menus.** For the drops where the instrument cluster (the KOMBI: the dash display, not the head unit) loses BMW's map and every layer of ours until the car restarts, while its gauges carry on: a press arms it and a second within 5 s sends UDS 11 01 (ECUReset) to the KOMBI (0x60), only once the car has stood still (0.5 km/h at most) for 3 s, at most once a minute, and never with no speed read. The dash goes dark while the KOMBI restarts. `kit/runtime/kombi-reset.js` holds its own diagnostic link and sends that one request to that one unit; everything else stays read-only (`kit/runtime/readonly-diag.js`). The status row says what happened: armed, refused and why, restarting, refused by the KOMBI with its reply, or no answer. `node tools/kombi_reset_test.js` checks the gates. On the bench (no speed) it refuses, as it should. Untried on the car: whether the KOMBI takes 11 01 outside a diagnostic session, and whether a reset brings its link back.
 
 ## Dec 8 2026
