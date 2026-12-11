@@ -12,6 +12,10 @@
  * of COLS x ROWS cells, at most 4 (the four textures one layer has held on the car).
  *
  *   node tools/live2d_bake/idle_loop.js [<out dir>]     (default bench/.data/custom_hud/miku-loop)
+ *   node tools/live2d_bake/idle_loop.js --video [<out dir>]
+ *       the KOMBI drop test 3 instead: the loop at 30 fps as live2d-render's own 4:2:0 frames, unchanged, in idle30.yuv
+ *       (one frame after another, W x H x 1.5 bytes each) and idle30.json, for the video_probe widget's "play" (layout
+ *       miku_probe_loop), pushed with scripts/deploy.sh root@$CAR_IP --miku-video <out dir>
  *
  * Needs the bench's Live2D setup: the glue built (cd native/live2d-render && make glue SDK=...), the model in
  * bench/.data/live2d-models (node bench/live2d.js <model3.json>), Docker. Push to the car with
@@ -38,7 +42,8 @@ const COLS = 6,
 const FPS = 20;
 const WARM_LOOPS = 2; // physics settles over these; the next loop is kept
 
-const out = path.resolve(process.argv[2] || path.join(ROOT, "bench", ".data", "custom_hud", "miku-loop"));
+const VIDEO = process.argv.includes("--video");
+const out = path.resolve(process.argv.slice(2).find((a) => a !== "--video") || path.join(ROOT, "bench", ".data", "custom_hud", "miku-loop"));
 const etc2 = require("../etc2");
 // the widget's hud/ data comes packed in the app; here nothing is read from it
 const HUD_DATA = path.join(ROOT, "shared", "hud_data.js");
@@ -52,10 +57,10 @@ const config = JSON.parse(fs.readFileSync(path.join(POSE_DIR, widget.pose), "utf
 const period = config.close.idle.period;
 const W = Math.floor(widget.w / 4) * 4,
   H = Math.floor(widget.h / 2) * 2;
-const fps = FPS,
+const fps = VIDEO ? 30 : FPS,
   frames = Math.round(period * fps),
   step = (period * 1000) / frames; // ms a frame, so the loop is a whole number of them
-if (frames > COLS * ROWS * MAX_ATLASES) throw new Error(frames + " frames, more than " + MAX_ATLASES + " atlases hold");
+if (!VIDEO && frames > COLS * ROWS * MAX_ATLASES) throw new Error(frames + " frames, more than " + MAX_ATLASES + " atlases hold");
 
 /** A HUD standing still: no g, no indicator, no slope. */
 const hud = {
@@ -114,6 +119,18 @@ console.log("baking " + total + " frames (" + WARM_LOOPS + " loops to settle her
 const raw = bake(path.join(tmp, "loop.jsonl")).stdout;
 const size = W * H * 1.5;
 if (raw.length !== total * size) throw new Error("got " + raw.length + " bytes, expected " + total * size);
+if (VIDEO) {
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(path.join(out, "idle30.yuv"), raw.subarray(WARM_LOOPS * frames * size));
+  fs.writeFileSync(
+    path.join(out, "idle30.json"),
+    JSON.stringify({ _about: "KOMBI drop test 3 (tools/live2d_bake/idle_loop.js --video): live Miku's idle loop as live2d-render's 4:2:0 frames",
+      period, frames, fps, w: W, h: H, frameBytes: size }, null, 1) + "\n",
+  );
+  fs.rmSync(tmp, { recursive: true, force: true });
+  console.log("wrote " + out + "/idle30.yuv: " + frames + " frames at 30 fps, " + ((frames * size) / 1048576).toFixed(1) + " MiB");
+  process.exit(0);
+}
 
 // her picture in the cell: shrunk to fit when the cell is smaller, else 1:1 at its top left, the rest black
 const PIC = [Math.min(W, CELL[0]), Math.min(H, CELL[1])];

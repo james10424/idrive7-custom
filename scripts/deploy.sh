@@ -7,6 +7,7 @@
 #   ./scripts/deploy.sh root@<car> --miku-live <model.model3.json>  (Miku Live2D's model)
 #   ./scripts/deploy.sh root@<car> --miku-live-config <bake config.json> <model.model3.json>   (trying poses)
 #   ./scripts/deploy.sh root@<car> --miku-loop <idle loop folder>   (Miku Live2D's stand-in while live2d-render waits)
+#   ./scripts/deploy.sh root@<car> --miku-video <idle loop folder>  (KOMBI drop test 3: idle30.json + idle30.yuv)
 #
 # --miku copies the folder's atlas.json and atlas.etc2 (and close.etc2, the close-up, when the bake made one, with a
 # close-up-only bake's idle.etc2 (and idle2.etc2, its odd frames, past 40) and lean.etc2; ETC2 from
@@ -95,6 +96,10 @@ if [ "${1:-}" = "--miku-loop" ]; then
         LOOP_FILES+=("$LOOP_SRC/loop$a.etc2")
     done
 fi
+if [ "${1:-}" = "--miku-video" ]; then
+    [ $# -eq 2 ] && [ -f "$2/idle30.json" ] && [ -f "$2/idle30.yuv" ] || { echo "Usage: $(basename "$0") <car-ssh-host> --miku-video <folder with idle30.json and idle30.yuv (tools/live2d_bake/idle_loop.js --video)>" >&2; exit 1; }
+    LIVE_MODE="video"; LOOP_SRC="$2"; shift 2
+fi
 if [ "${1:-}" = "--miku-live-config" ]; then
     [ $# -eq 3 ] && [ -f "$2" ] && [ -f "$3" ] || { echo "Usage: $(basename "$0") <car-ssh-host> --miku-live-config <bake config.json> <model.model3.json>" >&2; exit 1; }
     LIVE_MODE="config"; LIVE_CFG="$2"; LIVE_MODEL="$3"; shift 3
@@ -167,6 +172,15 @@ if [ -n "$MIKU_SRC" ]; then
     scp "${MIKU_FILES[@]}" "${CAR_HOST}:${APP_DIR}/data/${MIKU_DIR}/"
     ssh "$CAR_HOST" "chown -R '${OWNER}' '${APP_DIR}/data/${MIKU_DIR}'"
     echo "Pushed the Miku frames to ${APP_DIR}/data/${MIKU_DIR}. Switch to another layout and back (or restart the app) to load them."
+    exit 0
+fi
+
+if [ "$LIVE_MODE" = "video" ]; then
+    OWNER="$(ssh "$CAR_HOST" "stat -c '%u:%g' '${APP_DIR}/data'")"
+    ssh "$CAR_HOST" "mkdir -p '${APP_DIR}/data/miku-loop'"
+    scp "$LOOP_SRC/idle30.json" "$LOOP_SRC/idle30.yuv" "${CAR_HOST}:${APP_DIR}/data/miku-loop/"
+    ssh "$CAR_HOST" "chown -R '${OWNER}' '${APP_DIR}/data/miku-loop'"
+    echo "Pushed the idle loop video to ${APP_DIR}/data/miku-loop. Pick the layout \"Miku idle video, no Live2D (drop test 3)\"."
     exit 0
 fi
 

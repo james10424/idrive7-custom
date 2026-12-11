@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 2,
+  "name": "Miku idle video, no Live2D (KOMBI drop test)",
+  "_about": "KOMBI drop test 3 (Dec 11 2026): no baked Miku and no live2d-render; video_probe plays her idle loop at 30 fps into a video layer of live Miku's size and place on a connection of its own, live2d-render's own 4:2:0 frames baked off the car (tools/live2d_bake/idle_loop.js --video; scripts/deploy.sh --miku-video), shown from 30 s after it loads. Her picture and bandwidth through the video path, without the Live2D program. A drop means the video of her is enough; none points at live2d-render.",
+  "modes": [
+    "cruise"
+  ],
+  "widgets": [
+    {
+      "id": "girl-video",
+      "type": "video_probe",
+      "play": true,
+      "x": 356,
+      "y": 100,
+      "w": 324,
+      "h": 278
+    }
+  ]
+}

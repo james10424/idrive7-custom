@@ -2,7 +2,7 @@
   "id": "custom_hud",
   "title": "Custom HUD",
   "description": "Speed, gear, shift bar, boost, oil and coolant on the windshield HUD, in Classic, M or Night themes",
-  "version": "0.1.81",
+  "version": "0.1.82",
   "vendor": "custom",
   "loggingId": "OCH1",
   "iconGlyph": "HUD",
@@ -148,6 +148,10 @@
         [
           "miku_probe_feed",
           "Miku Bake + fed video layer (drop test 2)"
+        ],
+        [
+          "miku_probe_loop",
+          "Miku idle video, no Live2D (drop test 3)"
         ],
         [
           "f16",
