@@ -2,7 +2,7 @@
   "id": "custom_hud",
   "title": "Custom HUD",
   "description": "Speed, gear, shift bar, boost, oil and coolant on the windshield HUD, in Classic, M or Night themes",
-  "version": "0.1.77",
+  "version": "0.1.78",
   "vendor": "custom",
   "loggingId": "OCH1",
   "iconGlyph": "HUD",
@@ -113,6 +113,11 @@
           "button",
           "BTN_LIVE2D_RESTART",
           "Restart Live2D Render (clears its crash guard)"
+        ],
+        [
+          "button",
+          "BTN_KOMBI_RESTART",
+          "Restart instrument cluster (standing still, press twice)"
         ]
       ]
     }

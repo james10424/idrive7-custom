@@ -2,7 +2,7 @@
   "id": "custom_cluster",
   "title": "Custom Cluster",
   "description": "Redraws the instrument cluster: a 1987 Grand National dash, or a Sport view round BMW's map while navigating",
-  "version": "0.1.100",
+  "version": "0.1.101",
   "vendor": "custom",
   "loggingId": "OCC1",
   "iconGlyph": "CLU",
@@ -155,6 +155,11 @@
           "text",
           "DETAIL",
           " "
+        ],
+        [
+          "button",
+          "BTN_KOMBI_RESTART",
+          "Restart instrument cluster (standing still, press twice)"
         ]
       ]
     }

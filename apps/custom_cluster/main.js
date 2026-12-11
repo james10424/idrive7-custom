@@ -32,6 +32,12 @@ mgu.run({
       ctx.ui.text("DETAIL", detail || " ");
     });
     hud.start();
+    // the instrument cluster (KOMBI) restarted from the menu: standing still, a second press within 5 s
+    // (kit/kombi-reset.js); after a drop that left the cluster without BMW's map and our layers
+    const kombiReset = require("./kit/kombi-reset").create(ctx, ctx.log);
+    ctx.ui.onClick("BTN_KOMBI_RESTART", () => {
+      kombiReset.press().then((text) => ctx.ui.text("DETAIL", text));
+    });
     process.on("exit", () => {
       try {
         hud.stop();
