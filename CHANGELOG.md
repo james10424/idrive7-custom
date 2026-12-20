@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 20 2026
+
+- **Custom HUD 0.1.83: the KOMBI drop test layouts are gone.** Live Miku ran 11 car starts from Dec 14 to 19 2026 without a drop, and more since, on the build the car has (cluster-render 0.9.6, Live2D Render 0.1.17, HUD scene 0x01000400), so the tests have nothing left to tell. Removed: the layouts "Miku Bake + empty video layer", "Miku Bake + fed video layer" and "Miku idle video, no Live2D" (0.1.80 to 0.1.82), the `video_probe` widget, `tools/live2d_bake/idle_loop.js --video` and `scripts/deploy.sh --miku-video`. A HUD still set to one of them shows nothing until another layout is picked. The test's video (idle30.json and idle30.yuv, about 31 MB) stays in the app's data/miku-loop/ on the car until removed by hand; nothing reads it.
+
 ## Dec 11 2026
 
 - **Custom HUD 0.1.82: KOMBI drop test 3, Miku's idle loop as video, no Live2D.** Layout "Miku idle video, no Live2D (drop test 3)": no baked Miku and no live2d-render; `video_probe` with `play` shows her idle loop in a video layer of live Miku's size and place, on a connection of its own, at 30 fps from 30 s after the layout loads (hidden until then, as hers is). The frames are live2d-render's own 4:2:0 frames, unchanged: `node tools/live2d_bake/idle_loop.js --video` bakes the loop at 30 fps (238 frames over her 7.94 s idle, 30.7 MiB, `idle30.yuv` + `idle30.json`; never in this repo), and `scripts/deploy.sh root@$CAR_IP --miku-video <folder>` pushes them to the app's `data/miku-loop/`. The app reads one frame at a time from the file. Her picture and bandwidth through the video path, without the Live2D program: a drop means the video of her is enough; none points at live2d-render. Without the files it logs why and shows nothing. On the bench: 1777 frames a minute, 3908 KB/s given (as live2d-render gives, about 3.9 MB/s), and she shows and loops as live Miku standing still.
