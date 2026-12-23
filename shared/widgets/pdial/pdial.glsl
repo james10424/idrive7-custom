@@ -1,5 +1,5 @@
 // One round dial of the Phantom theme for a cluster-render "effect" layer (GLSL ES 1.00): a thin chrome bezel, a lit
-// pale ring of marks along each scale, and slim white tapered needles from a dark hub. v_uv (0,0) is the top-left.
+// pale ring of marks along each scale, and white blade needles from a dark hub. v_uv (0,0) is the top-left.
 // Two passes from this one file: the face (opaque: black, the bezel, the rings and marks; it never changes while
 // driving) and, with NEEDLE_LAYER, the needles and the hub alone on a see-through layer over the numbers (straight
 // alpha, as rdash's needles). The numbers and readouts are image widgets. The face stays pure black (the car
@@ -26,12 +26,15 @@ const vec3 RIM = vec3(0.34, 0.35, 0.37);
 float cov(float d) { return clamp(0.5 - d, 0.0, 1.0); }
 
 #ifdef NEEDLE_LAYER
-// a needle's coverage: from the centre at angle a (clockwise from 12 o'clock) out to r1, tapering
+// a needle's coverage: from the centre at angle a (clockwise from 12 o'clock) out to r1: a broad blade as the
+// Phantom's, narrowing a little along its length, hollow near the tip and ending in a point
 float needle(vec2 q, float a, float r1) {
     vec2 dir = vec2(sin(a), -cos(a));
     float al = dot(q, dir), pe = abs(dot(q, vec2(-dir.y, dir.x)));
-    float hw = mix(u_c.z * 0.02, 1.2, clamp(al / r1, 0.0, 1.0));
-    return cov(max(pe - hw, max(-al, al - r1)));
+    float hw = min(u_c.z * mix(0.036, 0.016, clamp(al / r1, 0.0, 1.0)), (r1 - al) * 0.3);
+    // the hollow near the tip: a see-through slot with round ends
+    float slot = length(vec2(max(abs(al - r1 * 0.80) - r1 * 0.07, 0.0), pe)) - u_c.z * 0.009;
+    return min(cov(max(pe - hw, -al)), 1.0 - cov(slot));
 }
 #else
 // a scale's lit ring (x) and marks (y) at radius r, angle ang

@@ -19,7 +19,9 @@ LETTER_R, LETTER_PAST = 0.68, 12   # E, F, C, H: this far out, and this many deg
                                    # at the end points beside its letter, not over it (F stays left of BMW's gear box)
 FACE_PAD = 2                       # a dial's layer: this far past its bezel
 
-POWER = {'signal': 'powerReserve', 'range': [0, 100], 'start': 250, 'sweep': 200, 'major': 5, 'minor': 4, 'step': 20}
+# the engine starting or stopping takes the needle 0 to 100 at once: one slow sweep of 1.8 s in place of the jump
+POWER = {'signal': 'powerReserve', 'range': [0, 100], 'start': 250, 'sweep': 200, 'major': 5, 'minor': 4, 'step': 20,
+         'engineSweep': 1800}
 # 0..260 km/h or 0..160 mph over the same sweep, a number every 20, a short mark every 5; the needle keeps up with the
 # speed as Grand National's does (tau 50 ms)
 SPEED = {'signal': 'speedShown', 'unit': 'speed', 'range': [0, 260], 'rangeUs': [0, 160], 'start': 222, 'sweep': 276,

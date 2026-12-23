@@ -4,6 +4,8 @@ Newest first. Dates are when the build was pushed.
 
 ## Dec 23 2026
 
+- **Custom Cluster 0.1.107: Phantom's power reserve sweeps at engine start and stop; broader needles at 30 Hz.** Starting the engine takes the power reserve from 0 to 100 at once, and stopping it back; the needle crossed in about half a second, in visible jumps. A scale can now give `engineSweep` (ms): when the rpm leaves or reaches 0 the needle crosses to its reading in one sweep of that long, slow at both ends, then eases as before. The power reserve's is 1.8 s. The needles' own timer runs every 33 ms (30 Hz) in place of 0.1.106's 16 ms: enough for a smooth needle, half the messages. The needles are broader, as the Phantom's blades: about twice as wide at the hub (3.6 % of the dial's radius each side, was 2 %), narrowing a little along their length hollow near the tip (a see-through slot with round ends, the face showing through) and ending in a point (508 tokens, was 384). On a mock engine start and stop: the largest step is 4 % of the scale (about 8 degrees), 30 updates a second; on the bench the broader needles draw on all three dials. Not tried on the car.
+
 - **Custom Cluster 0.1.106: Phantom's needles move at 60 Hz.** They moved on the app's 20 Hz tick, so a sweeping needle stepped. The needle layers now run on a timer of their own every 16 ms (as Miku's lean does at her frame rate); the easing is the same at any rate, and a message still goes up only when a needle moves 1/1000 of its scale, none once it settles. On the bench: about 60 needle updates a second while a needle sweeps. Not tried on the car.
 
 ## Dec 22 2026

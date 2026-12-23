@@ -7,7 +7,7 @@ const { isNum } = require("../../engine/util");
 const { MI_PER_KM } = require("../../car/consts");
 const PDIAL = require("./shader");
 
-const NEEDLE_TICK_MS = 16; // the needles move on their own timer at the display's 60 Hz, not the 20 Hz tick
+const NEEDLE_TICK_MS = 33; // the needles move on their own timer at 30 Hz, not the 20 Hz tick
 const NEEDLE_TAU_MS = 170; // a needle eases toward its reading: settled in about 0.5 s ("tau" on a scale: its own)
 const NEEDLE_STEPS = 1000; // the needles are resent only in steps of 1/1000 of their scale
 const NEEDLE_SNAP = 0.0005; // within this of the reading (half a step) a needle is there
@@ -34,11 +34,14 @@ const DEG = Math.PI / 180;
  * @property {number} [step] pdiallabels: a number every this many
  * @property {number} [stepUs]
  * @property {number} [tau] the needle's easing, ms
+ * @property {number} [engineSweep] ms: the needle's slow sweep when the engine starts or stops
  */
 /**
  * This type's own state on its WidgetState.
  * @typedef {object} PdialState
  * @property {number[]} [ez] the eased needles
+ * @property {boolean} [running] the engine, at the last update
+ * @property {{ at: number, from: number }[]} [sweep] a needle's engine sweep under way: its start and where from
  */
 
 /** @type {(define: string) => string} the shader with one pass's #define */
@@ -86,7 +89,7 @@ function fracNow(hud, scale) {
   return Math.min(1, Math.max(0, frac));
 }
 
-const DOCS = `effect layer; one round dial of the Phantom theme (pdial/pdial.glsl): "dial" [centre x, y, bezel radius, hub radius] in target px and "scales", one or two of { signal, range [lo, hi], mid (the value at the scale's middle, each half linear), start, sweep (degrees, clockwise from 12 o'clock; a negative sweep runs anticlockwise), major (the long marks' spaces), minor (short spaces in each), tau (the needle's easing in ms, 170) }; "unit": "speed" on a scale reads a km/h signal in mph with US units, over "rangeUs" with "majorUs" long spaces. Draws the black face, the chrome bezel and each scale's lit ring and marks; with "needleOnly": true the needles and the hub alone, see-through, for a layer over the numbers. A signal without a reading rests its needle at the scale's start.`;
+const DOCS = `effect layer; one round dial of the Phantom theme (pdial/pdial.glsl): "dial" [centre x, y, bezel radius, hub radius] in target px and "scales", one or two of { signal, range [lo, hi], mid (the value at the scale's middle, each half linear), start, sweep (degrees, clockwise from 12 o'clock; a negative sweep runs anticlockwise), major (the long marks' spaces), minor (short spaces in each), tau (the needle's easing in ms, 170), engineSweep (ms: when the engine starts or stops the needle crosses to its new reading in one slow sweep of this long, gentle at both ends, in place of the easing) }; "unit": "speed" on a scale reads a km/h signal in mph with US units, over "rangeUs" with "majorUs" long spaces. Draws the black face, the chrome bezel and each scale's lit ring and marks; with "needleOnly": true the needles and the hub alone, see-through, for a layer over the numbers. A signal without a reading rests its needle at the scale's start.`;
 
 module.exports = {
   type: "pdial",
@@ -137,7 +140,7 @@ module.exports = {
     });
     if (!widget.needleOnly) return;
     client.uniform(ref, "u_val", [0, 0]);
-    // on the 20 Hz tick a sweeping needle visibly steps; a message still goes up only when a needle moves a step
+    // on the 20 Hz tick a sweeping needle visibly steps (60 Hz was tried in 0.1.106: more than it needs); a message still goes up only when a needle moves a step
     state.timer = setInterval(
       () =>
         hud._guard("widget " + widget.id, () => {
@@ -162,11 +165,27 @@ module.exports = {
     const dt = state.at ? Math.min(MAX_EASE_DT_MS, now - state.at) : 0;
     state.at = now;
     const ez = state.ez || (state.ez = [0, 0]);
+    // the engine starting or stopping: a reading that jumps with it (the power reserve, 0 to 100) crosses in one
+    // slow sweep, gentle at both ends, in place of the quick easing
+    const rpm = hud._raw("rpm"),
+      running = isNum(rpm) && rpm > 0,
+      turned = state.running !== undefined && running !== state.running;
+    state.running = running;
+    const sweep = state.sweep || (state.sweep = []);
     const vals = [0, 1].map((i) => {
       /** @type {DialScale | undefined} */
       const scale = widget.scales[i];
       if (!scale) return 0;
       const target = fracNow(hud, scale);
+      if (turned && scale.engineSweep) sweep[i] = { at: now, from: ez[i] };
+      if (sweep[i]) {
+        const x = (now - sweep[i].at) / scale.engineSweep;
+        if (x < 1) {
+          ez[i] = sweep[i].from + (target - sweep[i].from) * x * x * (3 - 2 * x); // smoothstep
+          return Math.round(ez[i] * NEEDLE_STEPS) / NEEDLE_STEPS;
+        }
+        delete sweep[i];
+      }
       ez[i] += (target - ez[i]) * (1 - Math.exp(-dt / (scale.tau || NEEDLE_TAU_MS)));
       if (Math.abs(ez[i] - target) < NEEDLE_SNAP) ez[i] = target; // there: the messages stop once it settles
       return Math.round(ez[i] * NEEDLE_STEPS) / NEEDLE_STEPS;

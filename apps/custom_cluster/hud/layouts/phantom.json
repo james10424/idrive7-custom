@@ -41,7 +41,8 @@
      "sweep": 200,
      "major": 5,
      "minor": 4,
-     "step": 20
+     "step": 20,
+     "engineSweep": 1800
     }
    ]
   },
@@ -150,7 +151,8 @@
      "sweep": 200,
      "major": 5,
      "minor": 4,
-     "step": 20
+     "step": 20,
+     "engineSweep": 1800
     }
    ],
    "needleOnly": true
@@ -259,7 +261,8 @@
     "sweep": 200,
     "major": 5,
     "minor": 4,
-    "step": 20
+    "step": 20,
+    "engineSweep": 1800
    },
    "font": "p_num",
    "color": "fg"
