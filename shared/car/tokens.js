@@ -16,6 +16,7 @@
  * this one, once a second, 253 with nothing measured; DataFrontVehicle frontVehicleGapX when the car sends that), {{accRel}}
  * its speed against ours in km/h / mph ({{u:rel}}, minus = closing; "--" while we stand still): DataFrontVehicle frontVehicleSpeedX when sent,
  * else the gap's rate of change, smoothed. {{accSet}} the set speed BMW's HUD shows (DisplayDataServer cruiseCtrlSpeedHUD).
+ * Phantom: {{boost1}} (boost with one decimal in either unit, 0.0 at least) {{u:boostLc}} (bar, psi).
  * Grand National: {{mph}} (mph whatever the units, unused by the layout), {{odometer}} (6 digits, km / mi; MileageSupreme), {{range4}} (4 digits), {{range3}} (up to 999, no leading zeros), {{u:distUc}} (MI, KM), {{u:consUc}} (L/100KM, MPG), {{ambientN}} (outside, no + sign),
  * {{lampBrake}} (PARK BRAKE / AUTO HOLD) {{lampTurnL}} {{lampTurnR}} {{lampCruise}} {{lampHeat}} (the lamp's text while lit, else empty; config.lamps).
  * {{boostMark:<hundredths of a bar>}} a boost bar's mark in bar, or whole psi (boostMark:150: 1.5 / 22).
@@ -300,8 +301,15 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
           ? fix(isNum(boost) ? boost * PSI_PER_BAR : boost, 1)
           : fix(boost, 2);
       }
+      case "boost1": {
+        // one decimal in either unit, never below 0 (Phantom's right hub): 0.0, 1.0, 1.5 bar; 0.0, 14.5 psi
+        const boost = this._raw("boost");
+        return fix(isNum(boost) ? Math.max(0, usPress ? boost * PSI_PER_BAR : boost) : boost, 1);
+      }
       case "u:boost":
         return usPress ? "PSI" : "BAR";
+      case "u:boostLc":
+        return usPress ? "psi" : "bar";
       case "u:temp":
         return usTemp ? "°F" : "°C";
       // a plug-in hybrid (config.hybrid): its battery %, its electric range, the range as "fuel + electric", and the

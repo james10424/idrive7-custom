@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generates apps/custom_cluster/hud/layouts/phantom.json: the Phantom theme, after a Rolls-Royce Phantom's instrument
 cluster: three round dials on black, a power reserve on the left, the speed in the middle (largest) and fuel with
-oil temperature on the right. No monogram or wordmark anywhere: the hubs carry the gear number (left) and the
-selector position (middle), the right one is plain. Edit the numbers here and run it: python3 tools/gen_phantom.py"""
+oil temperature on the right. No monogram or wordmark anywhere: the hubs carry the gear number (left), the
+selector position (middle) and the boost (right). Edit the numbers here and run it: python3 tools/gen_phantom.py"""
 import json, math, os
 
 W, H = 1920, 720                   # the cluster's size
@@ -11,7 +11,7 @@ W, H = 1920, 720                   # the cluster's size
 # the right dial's empty upper middle, between F and H and clear of both needles' sweeps, and the left mirrors it
 MID = (960, 445, 290, 40)
 LEFT = (419, 480, 230, 34)
-RIGHT = (W - LEFT[0], LEFT[1], LEFT[2], LEFT[3])
+RIGHT = (W - LEFT[0], LEFT[1], LEFT[2], 40)   # a wider hub: the boost on it, up to 4 characters (14.5 psi)
 NUM_R = 0.66                       # the numbers' middles, of the bezel radius (the lit ring starts at 0.8)
 NUM_PAD = 40                       # the number layer's box: this far past the numbers' radius
 NUM_H, HUB_H, TXT_H = 28, 32, 29   # the fonts' cell heights: p_num, p_hub, p_txt
@@ -110,6 +110,9 @@ widgets.append({'id': 'tank_pump', 'type': 'icon', 'icon': 'fuel', 'z': 5, 'x': 
                 'w': 25, 'h': 29, 'color': 'fg'})
 widgets.append({'id': 'tank_oil', 'type': 'icon', 'icon': 'oilcan', 'z': 5, 'x': RIGHT[0] + 78, 'y': RIGHT[1] + 138,
                 'w': 40, 'h': 26, 'color': 'fg'})
+# the boost on the hub, one decimal in either unit, its unit just under the hub
+text('boost', RIGHT[0], RIGHT[1], 72, NUM_H, '{{boost1}}', 'p_num', z=9, own=True)
+text('boost_unit', RIGHT[0], RIGHT[1] + RIGHT[3] + 18, 60, TXT_H, '{{u:boostLc}}', 'p_txt', color='dim', z=9, own=True)
 text('clock', RIGHT[0], RIGHT[1] + 104, 150, TXT_H, '{{time}} {{ampmLc}}', 'p_txt', color='pale')
 text('outside', RIGHT[0], RIGHT[1] + 136, 150, TXT_H, '{{ambient}} {{u:temp}}', 'p_txt', color='pale')
 
@@ -123,7 +126,8 @@ layout = {
               "in % of its peak, 0 with the engine off), the gear number on its hub. Middle: the speed, 0 to 260 km/h "
               "or 0 to 160 mph, the unit under the top numbers, the range at the bottom, the selector position on its "
               "hub. Right: fuel up the left side (E to F) and oil temperature up the right (C 50 to H 150 C, 110 C "
-              "straight out, as Grand National's), two needles from one plain hub, the clock and the outside temperature at the bottom. No backdrop "
+              "straight out, as Grand National's), two needles from one hub with the boost on "
+              "it (one decimal, bar or psi under it), the clock and the outside temperature at the bottom. No backdrop "
               "bake, no map window.",
     'widgets': widgets,
 }

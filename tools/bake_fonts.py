@@ -59,7 +59,7 @@ CLUSTER_FONTS = [
     ('r_seg_m', 'SEG', 32, DIGITS + '-: '),
     ('r_seg_s', 'SEG', 21, DIGITS + '-. '),
     # Phantom: plain upright numbers and small print, Barlow Medium
-    ('p_num', 'Barlow-Medium.ttf', 34, DIGITS + 'EFCH'),
+    ('p_num', 'Barlow-Medium.ttf', 34, DIGITS + 'EFCH.-'),
     ('p_hub', 'Barlow-Medium.ttf', 40, DIGITS + 'PRNDSM-'),
     ('p_txt', 'Barlow-Medium.ttf', 24, LOWER + UPPER + DIGITS + '°/-.%:+ '),
 ]
