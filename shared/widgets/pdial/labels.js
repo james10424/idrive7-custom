@@ -47,6 +47,15 @@ module.exports = {
   type: "pdiallabels",
   fields: ["font", "dial", "scale"],
   docs: DOCS,
+  /**
+   * Baked into the layout's backdrop (engine/backdrop.js): other numbers with US speed units.
+   * @param {HudApp} hud
+   * @param {Widget} widget
+   * @returns {string}
+   */
+  backdropVariant(hud, widget) {
+    return widget.scale && usNow(hud, widget.scale) ? "us" : "";
+  },
   image: true,
   /**
    * @param {HudApp} hud

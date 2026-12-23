@@ -3,6 +3,13 @@
 // On the cluster, an opaque fill hides BMW's own gauges under it; the hole lets the map window show.
 precision mediump float;
 varying vec2 v_uv;
+#ifdef FILL_LIVE
+// "base": true in a layout with a baked backdrop: the backdrop (ETC2, the layer's size) is all this layer draws
+uniform sampler2D u_back;
+void main() {
+    gl_FragColor = texture2D(u_back, v_uv);
+}
+#else
 uniform vec2 u_size;
 uniform vec4 u_color;
 uniform vec4 u_hole;
@@ -19,3 +26,4 @@ void main() {
     }
     gl_FragColor = vec4(u_color.rgb, a);
 }
+#endif

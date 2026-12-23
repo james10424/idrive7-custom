@@ -42,11 +42,12 @@ const BAKE = process.env.CLUSTER_BACKDROP_BAKE === "1";
  */
 
 /**
- * The layer a backdrop belongs to: the layout's rdash (not its needles) or sdash widget.
+ * The layer a backdrop belongs to: the layout's rdash (not its needles) or sdash widget, or a fill marked "base"
+ * (Phantom: the black; its faces and fixed labels are backdrop widgets).
  * @param {Widget} w
  * @returns {boolean}
  */
-const isBase = (w) => (w.type === "rdash" && !w.needleOnly) || w.type === "sdash";
+const isBase = (w) => (w.type === "rdash" && !w.needleOnly) || w.type === "sdash" || (w.type === "fill" && !!w.base);
 
 /**
  * The key of a backdrop: a hash of everything it is drawn from.
@@ -86,18 +87,36 @@ function backdropKey(widgets, theme, bakeShader, more) {
  */
 function useBackdrop(hud, name, shown) {
   const layer = shown.filter(isBase)[0];
-  if (!layer) throw new Error('"backdrop": true needs an rdash or sdash widget');
+  if (!layer) throw new Error('"backdrop": true needs an rdash or sdash widget, or a fill with "base": true');
   /** @type {Record<string, *>} */
   const more = {};
   // a map window ("hole"): one backdrop with it open, one closed
   const map = !!layer.hole && hud._hole(layer)[2] > 0;
   if (layer.hole) more.map = map;
+  // backdrop widgets drawn by a shader (Phantom's faces): their shaders are part of what it is baked from, and one
+  // that draws differently with US speed units (a type's backdropVariant) gets a backdrop for each
+  let variant = "";
+  const types = require("../widgets");
+  shown.filter((w) => w.backdrop).forEach((w) => {
+    const type = types[w.type];
+    if (!type || !type.shaders) return;
+    (more.shaders || (more.shaders = {}))[w.type] = crypto
+      .createHash("sha1")
+      .update(JSON.stringify(type.shaders))
+      .digest("hex")
+      .slice(0, 12);
+  });
+  shown.filter((w) => w.backdrop).forEach((w) => {
+    const type = types[w.type];
+    if (type && type.backdropVariant) variant = type.backdropVariant(hud, w) || variant;
+  });
+  if (variant) more.variant = variant;
   // a backdrop label with a token (the units, the tank) would be wrong for some settings: those are live text
   const tokened = shown.filter((w) => w.backdrop && /\{\{/.test(String(w.text || "")))[0];
   if (tokened) throw new Error('backdrop widget "' + (tokened.id || tokened.text) + '" has a {{token}}: take "backdrop" off it');
   const key = backdropKey(shown, hud.theme, require("../widgets/" + layer.type).BAKE, more),
-    file = name + (map ? "-map" : ""),
-    what = name + (layer.hole ? ", map window " + (map ? "open" : "closed") : "");
+    file = name + (map ? "-map" : "") + (variant ? "-" + variant : ""),
+    what = name + (layer.hole ? ", map window " + (map ? "open" : "closed") : "") + (variant ? ", " + variant : "");
   if (BAKE) {
     hud.backdrop = { bake: true, key };
     try {

@@ -89,7 +89,7 @@ function fracNow(hud, scale) {
   return Math.min(1, Math.max(0, frac));
 }
 
-const DOCS = `effect layer; one round dial of the Phantom theme (pdial/pdial.glsl): "dial" [centre x, y, bezel radius, hub radius] in target px and "scales", one or two of { signal, range [lo, hi], mid (the value at the scale's middle, each half linear), start, sweep (degrees, clockwise from 12 o'clock; a negative sweep runs anticlockwise), major (the long marks' spaces), minor (short spaces in each), tau (the needle's easing in ms, 170), engineSweep (ms: when the engine starts or stops the needle crosses to its new reading in one slow sweep of this long, gentle at both ends, in place of the easing) }; "unit": "speed" on a scale reads a km/h signal in mph with US units, over "rangeUs" with "majorUs" long spaces. Draws the black face, the chrome bezel and each scale's lit ring and marks; with "needleOnly": true the needles and the hub alone, see-through, for a layer over the numbers. A signal without a reading rests its needle at the scale's start.`;
+const DOCS = `effect layer; one round dial of the Phantom theme (pdial/pdial.glsl): "dial" [centre x, y, bezel radius, hub radius] in target px and "scales", one or two of { signal, range [lo, hi], mid (the value at the scale's middle, each half linear), start, sweep (degrees, clockwise from 12 o'clock; a negative sweep runs anticlockwise), major (the long marks' spaces), minor (short spaces in each), tau (the needle's easing in ms, 170), engineSweep (ms: when the engine starts or stops the needle crosses to its new reading in one slow sweep of this long, starting and settling very gently, in place of the easing) }; "unit": "speed" on a scale reads a km/h signal in mph with US units, over "rangeUs" with "majorUs" long spaces. Draws the black face, the chrome bezel and each scale's lit ring and marks; with "needleOnly": true the needles and the hub alone, see-through, for a layer over the numbers. A signal without a reading rests its needle at the scale's start.`;
 
 module.exports = {
   type: "pdial",
@@ -106,6 +106,15 @@ module.exports = {
     return widget.needleOnly ? NEEDLE : PDIAL;
   },
   shaders: { pdial: PDIAL, pdialNeedle: NEEDLE },
+  /**
+   * A face baked into the layout's backdrop (engine/backdrop.js): its marks differ with US speed units.
+   * @param {HudApp} hud
+   * @param {Widget} widget
+   * @returns {string}
+   */
+  backdropVariant(hud, widget) {
+    return (widget.scales || []).some((/** @type {DialScale} */ scale) => usNow(hud, scale)) ? "us" : "";
+  },
   /**
    * @param {HudApp} hud
    * @param {Widget} widget
@@ -181,7 +190,8 @@ module.exports = {
       if (sweep[i]) {
         const x = (now - sweep[i].at) / scale.engineSweep;
         if (x < 1) {
-          ez[i] = sweep[i].from + (target - sweep[i].from) * x * x * (3 - 2 * x); // smoothstep
+          // smootherstep: no speed and no acceleration at either end, so it starts and settles without a kick
+          ez[i] = sweep[i].from + (target - sweep[i].from) * x * x * x * (x * (x * 6 - 15) + 10);
           return Math.round(ez[i] * NEEDLE_STEPS) / NEEDLE_STEPS;
         }
         delete sweep[i];
