@@ -27,6 +27,8 @@ const SCALE = {
     // 12 bit, 0.5 Nm per bit with 0 Nm at raw 2047 (negative = engine braking), 4095 = 'no value'
     torque: { factor: 0.5, offset: -1023.5, invalid: 65535, invalidFrom: 4095 },
 };
+// an oil reading of exactly 0 deg C straight after one above this is the engine-off 0, whatever the rpm says
+const OIL_OFF_DROP_C = 15;
 const GEARS = { G1: 1, G2: 2, G3: 3, G4: 4, G5: 5, G6: 6, G7: 7, G8: 8, G9: 9, G10: 10, R: -1, N_OR_P: 0 };
 // the binding may hand enums over as names or as wire numbers (G1 = 3 ... G10 = 12, R = 1, N_OR_P = 2)
 const gearOf = (x) => (typeof x === 'number' ? (x >= 3 && x <= 12 ? x - 2 : x === 1 ? -1 : x === 2 ? 0 : undefined) : GEARS[x]);
@@ -126,7 +128,7 @@ class Car {
         const watches = {};
         const add = (iface, field, fn) => { (watches[iface] = watches[iface] || {})[field] = fn; };
         if (groups.includes('rpm')) add('de.bmw.infotainment.vehicle.CDS', 'statusEngineSpeed2', (v) => put('rpm', sc('rpm', v.actualValueRPMEngineCrankshaft), true));
-        if (groups.includes('temps')) add('de.bmw.infotainment.vehicle.CDS', 'statusEngineTemperature', (v) => { put('coolant', sc('temp', v.temperatureEngineDrive)); put('oil', sc('temp', v.temperatureEngineOilDrive)); });
+        if (groups.includes('temps')) add('de.bmw.infotainment.vehicle.CDS', 'statusEngineTemperature', (v) => { put('coolant', sc('temp', v.temperatureEngineDrive)); put('oil', this._oil(sc('temp', v.temperatureEngineOilDrive))); });
         if (groups.includes('speed')) add('de.bmw.infotainment.vehicle.Vehicle2', 'statusCarSpeed2', (v) => put('speed', sc('speed', v.speedVehicleCentreOfGravity), true));
         if (groups.includes('accel')) {
             add('de.bmw.infotainment.vehicle.CDS2', 'statusLongitudinalAccelerationMassCenter', (v) => { const a = sc('accel', v.longitudinalAccelerationCentreOfGravity); put('gLong', a === null ? null : a / 9.80665, true); });
@@ -184,6 +186,18 @@ class Car {
     _wantDemo() {
         const m = this.ctx.settings.get('demo');
         return m === 'on' || (m !== 'off' && !this.carPresent() && Date.now() - this.t0 > 5000);
+    }
+
+    /* The oil temperature to keep: with the engine off the car sends exactly 0 deg C in place of a reading (the
+     * coolant keeps its own; drive.json, Dec 2026: 109 -> 0 in the sample the rpm reached 0, 0 until the engine ran
+     * again), which dropped the gauges to their bottom. That 0 is left out (null: the last reading stays). Before any
+     * reading (the app started with the engine off) it is kept: 0 shows rather than nothing. A real 0 deg C comes
+     * with the engine running and from a reading near it. */
+    _oil(c) {
+        if (c !== 0) return c;
+        const last = this.live.oil;
+        if (last === undefined) return c;
+        return this.live.rpm > 0 && !(last > OIL_OFF_DROP_C) ? c : null;
     }
 
     data() {

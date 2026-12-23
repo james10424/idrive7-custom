@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 22 2026
+
+- **Custom HUD 0.1.84, Custom Cluster 0.1.103: the oil temperature keeps its last reading with the engine off.** With the engine off the car sends exactly 0 °C for the oil in place of a reading (the coolant keeps its own; in a recorded drive, 109 to 0 in the sample the rpm reached 0), so Grand National's needle dropped to the bottom and the oil read 0. That 0 is now left out: the last reading stays for as long as the app runs (it goes stale as the engine cools), and before the first one (an app started with the engine off) it shows 0 as before. A real 0 °C still shows: it comes with the engine running and from a reading within 15 °C of it.
+
 ## Dec 20 2026
 
 - **Custom HUD 0.1.83: the KOMBI drop test layouts are gone.** Live Miku ran 11 car starts from Dec 14 to 19 2026 without a drop, and more since, on the build the car has (cluster-render 0.9.6, Live2D Render 0.1.17, HUD scene 0x01000400), so the tests have nothing left to tell. Removed: the layouts "Miku Bake + empty video layer", "Miku Bake + fed video layer" and "Miku idle video, no Live2D" (0.1.80 to 0.1.82), the `video_probe` widget, `tools/live2d_bake/idle_loop.js --video` and `scripts/deploy.sh --miku-video`. A HUD still set to one of them shows nothing until another layout is picked. The test's video (idle30.json and idle30.yuv, about 31 MB) stays in the app's data/miku-loop/ on the car until removed by hand; nothing reads it.
