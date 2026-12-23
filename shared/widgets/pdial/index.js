@@ -7,6 +7,7 @@ const { isNum } = require("../../engine/util");
 const { MI_PER_KM } = require("../../car/consts");
 const PDIAL = require("./shader");
 
+const NEEDLE_TICK_MS = 16; // the needles move on their own timer at the display's 60 Hz, not the 20 Hz tick
 const NEEDLE_TAU_MS = 170; // a needle eases toward its reading: settled in about 0.5 s ("tau" on a scale: its own)
 const NEEDLE_STEPS = 1000; // the needles are resent only in steps of 1/1000 of their scale
 const NEEDLE_SNAP = 0.0005; // within this of the reading (half a step) a needle is there
@@ -134,7 +135,18 @@ module.exports = {
           : [0, 0, 1, 1],
       );
     });
-    if (widget.needleOnly) client.uniform(ref, "u_val", [0, 0]);
+    if (!widget.needleOnly) return;
+    client.uniform(ref, "u_val", [0, 0]);
+    // on the 20 Hz tick a sweeping needle visibly steps; a message still goes up only when a needle moves a step
+    state.timer = setInterval(
+      () =>
+        hud._guard("widget " + widget.id, () => {
+          if (!state.c.ready || hud._offScreen()) return;
+          if (hud._freshData) hud._freshData();
+          hud._update(state, Date.now(), false);
+        }),
+      NEEDLE_TICK_MS,
+    );
   },
   /**
    * @param {HudApp} hud

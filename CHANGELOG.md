@@ -2,6 +2,10 @@
 
 Newest first. Dates are when the build was pushed.
 
+## Dec 23 2026
+
+- **Custom Cluster 0.1.106: Phantom's needles move at 60 Hz.** They moved on the app's 20 Hz tick, so a sweeping needle stepped. The needle layers now run on a timer of their own every 16 ms (as Miku's lean does at her frame rate); the easing is the same at any rate, and a message still goes up only when a needle moves 1/1000 of its scale, none once it settles. On the bench: about 60 needle updates a second while a needle sweeps. Not tried on the car.
+
 ## Dec 22 2026
 
 - **Custom Cluster 0.1.105: Phantom's dials draw on the car.** On the car 0.1.104 showed only Phantom's numbers: cluster-render refused all six dial layers ("effect did not compile", the display's library giving no reason). The dial shader named its needle uniform `u_v`, which cluster-render keeps for the view matrix and sets as a mat4 in any shader that mentions it (its PROTOCOL.md, "Shaders"; so are `u_mvp`, `u_mv`, `u_m`, `u_p` and `u_normal`). It is `u_val` now. The bench and glslangValidator took the old one, so `tools/shader_budget.js` now fails a shader that declares one of those names as anything but mat4.
