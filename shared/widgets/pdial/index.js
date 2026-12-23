@@ -22,6 +22,7 @@ const DEG = Math.PI / 180;
  * @typedef {object} DialScale
  * @property {string} signal what its needle reads (_raw)
  * @property {number[]} range [value at the start, at the end]
+ * @property {number} [mid] the value at the scale's middle, each half linear
  * @property {number[]} [rangeUs] the range with US speed units ("unit": "speed")
  * @property {string} [unit] "speed": the signal is km/h, shown in mph with US units
  * @property {number} start degrees, clockwise from 12 o'clock
@@ -74,10 +75,17 @@ function fracNow(hud, scale) {
   if (!isNum(raw)) return 0;
   const range = rangeNow(hud, scale),
     value = usNow(hud, scale) ? raw * MI_PER_KM : raw;
-  return Math.min(1, Math.max(0, (value - range[0]) / (range[1] - range[0])));
+  // "mid": the value at the scale's middle, each half linear (Grand National's oil: 110 C between 50 and 150)
+  const frac =
+    isNum(scale.mid) && !usNow(hud, scale)
+      ? value <= scale.mid
+        ? (0.5 * (value - range[0])) / (scale.mid - range[0])
+        : 0.5 + (0.5 * (value - scale.mid)) / (range[1] - scale.mid)
+      : (value - range[0]) / (range[1] - range[0]);
+  return Math.min(1, Math.max(0, frac));
 }
 
-const DOCS = `effect layer; one round dial of the Phantom theme (pdial/pdial.glsl): "dial" [centre x, y, bezel radius, hub radius] in target px and "scales", one or two of { signal, range [lo, hi], start, sweep (degrees, clockwise from 12 o'clock; a negative sweep runs anticlockwise), major (the long marks' spaces), minor (short spaces in each), tau (the needle's easing in ms, 170) }; "unit": "speed" on a scale reads a km/h signal in mph with US units, over "rangeUs" with "majorUs" long spaces. Draws the black face, the chrome bezel and each scale's lit ring and marks; with "needleOnly": true the needles and the hub alone, see-through, for a layer over the numbers. A signal without a reading rests its needle at the scale's start.`;
+const DOCS = `effect layer; one round dial of the Phantom theme (pdial/pdial.glsl): "dial" [centre x, y, bezel radius, hub radius] in target px and "scales", one or two of { signal, range [lo, hi], mid (the value at the scale's middle, each half linear), start, sweep (degrees, clockwise from 12 o'clock; a negative sweep runs anticlockwise), major (the long marks' spaces), minor (short spaces in each), tau (the needle's easing in ms, 170) }; "unit": "speed" on a scale reads a km/h signal in mph with US units, over "rangeUs" with "majorUs" long spaces. Draws the black face, the chrome bezel and each scale's lit ring and marks; with "needleOnly": true the needles and the hub alone, see-through, for a layer over the numbers. A signal without a reading rests its needle at the scale's start.`;
 
 module.exports = {
   type: "pdial",

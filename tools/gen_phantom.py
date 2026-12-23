@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generates apps/custom_cluster/hud/layouts/phantom.json: the Phantom theme, after a Rolls-Royce Phantom's instrument
 cluster: three round dials on black, a power reserve on the left, the speed in the middle (largest) and fuel with
-coolant temperature on the right. No monogram or wordmark anywhere: the hubs carry the gear number (left) and the
+oil temperature on the right. No monogram or wordmark anywhere: the hubs carry the gear number (left) and the
 selector position (middle), the right one is plain. Edit the numbers here and run it: python3 tools/gen_phantom.py"""
 import json, math, os
 
@@ -24,9 +24,10 @@ POWER = {'signal': 'powerReserve', 'range': [0, 100], 'start': 250, 'sweep': 200
 # speed as Grand National's does (tau 50 ms)
 SPEED = {'signal': 'speedShown', 'unit': 'speed', 'range': [0, 260], 'rangeUs': [0, 160], 'start': 222, 'sweep': 276,
          'major': 13, 'majorUs': 8, 'minor': 4, 'step': 20, 'stepUs': 20, 'tau': 50}
-# fuel up the left side (E low, F high), coolant up the right (C low, H high; 90 C straight out to the right)
-FUEL = {'signal': 'fuel', 'range': [0, 1], 'start': 235, 'sweep': 65, 'major': 4, 'minor': 2}
-COOLANT = {'signal': 'coolant', 'range': [50, 130], 'start': 125, 'sweep': -65, 'major': 4, 'minor': 2}
+# fuel up the left side (E low, F high), oil temperature up the right (C low, H high) as Grand National's gauge:
+# 50 to 150 C with 110 C at the middle, straight out to the right
+FUEL = {'signal': 'fuel', 'range': [0, 1], 'start': 240, 'sweep': 60, 'major': 4, 'minor': 2}
+OIL = {'signal': 'oil', 'range': [50, 150], 'mid': 110, 'start': 120, 'sweep': -60, 'major': 4, 'minor': 2}
 
 widgets = []
 
@@ -80,10 +81,10 @@ def numbers(id, d, scale):
 widgets.append({'id': 'black', 'type': 'fill', 'class': 'ambient', 'z': -20, 'x': 0, 'y': 0, 'w': W, 'h': H, 'color': 'bg'})
 dial('power', LEFT, [POWER])
 dial('speed', MID, [SPEED])
-dial('tank', RIGHT, [FUEL, COOLANT])
+dial('tank', RIGHT, [FUEL, OIL])
 needles('power', LEFT, [POWER])
 needles('speed', MID, [SPEED])
-needles('tank', RIGHT, [FUEL, COOLANT])
+needles('tank', RIGHT, [FUEL, OIL])
 
 # left: the power reserve, its label lower right, the gear number on the hub
 numbers('power', LEFT, POWER)
@@ -99,16 +100,16 @@ text('range_label', MID[0], MID[1] + 192, 180, TXT_H, 'Range', 'p_txt', color='d
 text('range', MID[0], MID[1] + 224, 180, TXT_H, '{{range}} {{u:distLc}}', 'p_txt')
 text('speed_stage', MID[0], MID[1], 48, HUB_H, '{{stage}}', 'p_hub', z=9, own=True)
 
-# right: E and F, C and H at their scales' ends, the pump and the thermometer under the low ends, the clock and the
+# right: E and F, C and H at their scales' ends, the pump and the oil can under the low ends, the clock and the
 # outside temperature at the bottom (above BMW's gear letter, y 668)
-for letter, scale, frac in (('E', FUEL, 0), ('F', FUEL, 1), ('C', COOLANT, 0), ('H', COOLANT, 1)):
+for letter, scale, frac in (('E', FUEL, 0), ('F', FUEL, 1), ('C', OIL, 0), ('H', OIL, 1)):
     past = LETTER_PAST * (1 if scale['sweep'] > 0 else -1) * (1 if frac else -1)
     x, y = at(RIGHT, scale['start'] + scale['sweep'] * frac + past, LETTER_R)
     text('tank_' + letter, x, y, 24, NUM_H, letter, 'p_num')
 widgets.append({'id': 'tank_pump', 'type': 'icon', 'icon': 'fuel', 'z': 5, 'x': RIGHT[0] - 108, 'y': RIGHT[1] + 136,
                 'w': 25, 'h': 29, 'color': 'fg'})
-widgets.append({'id': 'tank_therm', 'type': 'icon', 'icon': 'therm', 'z': 5, 'x': RIGHT[0] + 83, 'y': RIGHT[1] + 136,
-                'w': 25, 'h': 29, 'color': 'fg'})
+widgets.append({'id': 'tank_oil', 'type': 'icon', 'icon': 'oilcan', 'z': 5, 'x': RIGHT[0] + 78, 'y': RIGHT[1] + 138,
+                'w': 40, 'h': 26, 'color': 'fg'})
 text('clock', RIGHT[0], RIGHT[1] + 104, 150, TXT_H, '{{time}} {{ampmLc}}', 'p_txt', color='pale')
 text('outside', RIGHT[0], RIGHT[1] + 136, 150, TXT_H, '{{ambient}} {{u:temp}}', 'p_txt', color='pale')
 
@@ -121,8 +122,8 @@ layout = {
               "a layer of their own over the numbers. Left: the power reserve, 0 to 100 % (100 less the engine's power "
               "in % of its peak, 0 with the engine off), the gear number on its hub. Middle: the speed, 0 to 260 km/h "
               "or 0 to 160 mph, the unit under the top numbers, the range at the bottom, the selector position on its "
-              "hub. Right: fuel up the left side (E to F) and coolant up the right (C 50 to H 130 C, 90 C straight "
-              "out), two needles from one plain hub, the clock and the outside temperature at the bottom. No backdrop "
+              "hub. Right: fuel up the left side (E to F) and oil temperature up the right (C 50 to H 150 C, 110 C "
+              "straight out, as Grand National's), two needles from one plain hub, the clock and the outside temperature at the bottom. No backdrop "
               "bake, no map window.",
     'widgets': widgets,
 }

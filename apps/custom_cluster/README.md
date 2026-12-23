@@ -22,7 +22,7 @@ Three round dials on black, after a Rolls-Royce Phantom's cluster: thin chrome b
 
 - **Left:** the power reserve, 0 to 100 %: what is left of the engine's peak power (100 at idle, falling as you use it, 0 with the engine off), with the gear number on its hub.
 - **Middle:** the speed, 0 to 160 mph or 0 to 260 km/h, with the range at the bottom and the selector position (P R N, D / S / M) on its hub.
-- **Right:** fuel up the left side (E to F) and coolant up the right (C to H, 90 °C straight out), with the clock and the outside temperature at the bottom. BMW's own gear box shows in its upper middle.
+- **Right:** fuel up the left side (E to F) and oil temperature up the right (C 50 °C to H 150 °C, 110 °C straight out, as Grand National's gauge), with the clock and the outside temperature at the bottom. BMW's own gear box shows in its upper middle.
 
 ### Grand National (1987)
 
