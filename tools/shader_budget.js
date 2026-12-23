@@ -307,7 +307,12 @@ function compile(src) {
         !/compilation (terminated|errors)/.test(line),
     )
     .join("\n");
-  return { ok: run.status === 0, errors };
+  // cluster-render fills these wherever a shader declares them, so they must be mat4 (its PROTOCOL.md, "Shaders"):
+  // any other type and the car's createEffect fails with no message (Phantom's "uniform vec2 u_v", Dec 22 2026)
+  const reserved = (src.match(/^\s*uniform\s+(?!mat4\b)\w+\s+(u_mvp|u_mv|u_m|u_v|u_p|u_normal)\s*;/gm) || [])
+    .map((line) => "ERROR: " + line.trim() + " (the name is cluster-render's own: it must be mat4)")
+    .join("\n");
+  return { ok: run.status === 0 && !reserved, errors: [errors, reserved].filter(Boolean).join("\n") };
 }
 
 module.exports = {

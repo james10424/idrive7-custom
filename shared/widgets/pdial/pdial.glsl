@@ -14,7 +14,7 @@ uniform vec2 u_size;
 uniform vec4 u_c;    // the dial's centre x, y (layer px), the bezel's radius, the hub's radius
 uniform vec4 u_s1;   // scale 1: start (rad, clockwise from 12 o'clock), sweep (rad, negative = anticlockwise), long marks' spaces, short spaces in each
 uniform vec4 u_s2;   // scale 2, the same (sweep 0: none)
-uniform vec2 u_v;    // the needles, 0..1 along their scales
+uniform vec2 u_val;    // the needles, 0..1 along their scales
 
 const float TAU = 6.28318530718;
 const vec3 CHROME = vec3(0.86, 0.87, 0.89);
@@ -55,8 +55,8 @@ void main() {
     vec2 q = v_uv * u_size - u_c.xy;
     float r = length(q), R = u_c.z;
 #ifdef NEEDLE_LAYER
-    float a = needle(q, u_s1.x + u_s1.y * u_v.x, R * 0.9);
-    if (u_s2.y != 0.0) a = max(a, needle(q, u_s2.x + u_s2.y * u_v.y, R * 0.9));
+    float a = needle(q, u_s1.x + u_s1.y * u_val.x, R * 0.9);
+    if (u_s2.y != 0.0) a = max(a, needle(q, u_s2.x + u_s2.y * u_val.y, R * 0.9));
     // the hub over the needles' roots: black, a thin grey rim
     float hub = cov(r - u_c.w);
     vec3 c = mix(NEEDLE, RIM * cov(abs(r - u_c.w + 1.5) - 1.0), hub);

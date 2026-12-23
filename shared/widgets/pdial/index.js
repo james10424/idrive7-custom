@@ -134,7 +134,7 @@ module.exports = {
           : [0, 0, 1, 1],
       );
     });
-    if (widget.needleOnly) client.uniform(ref, "u_v", [0, 0]);
+    if (widget.needleOnly) client.uniform(ref, "u_val", [0, 0]);
   },
   /**
    * @param {HudApp} hud
@@ -162,6 +162,6 @@ module.exports = {
     const key = vals.join("|");
     if (!force && key === state.last) return;
     state.last = key;
-    state.c.uniform(state.ref, "u_v", vals);
+    state.c.uniform(state.ref, "u_val", vals);
   },
 };
