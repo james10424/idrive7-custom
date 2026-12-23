@@ -42,6 +42,8 @@ const TYPES = {
   miku_live: require("./miku_live"),
   miku_loop: require("./miku_loop"),
   rdash: require("./rdash"),
+  pdial: require("./pdial"),
+  pdiallabels: require("./pdial/labels"),
   shiftbar: require("./shiftbar"),
   arc: require("./arc"),
   revbar: require("./revbar"),

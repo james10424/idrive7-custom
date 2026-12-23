@@ -16,6 +16,14 @@ The look of BMW's newer Live Cockpit Sport view.
 
 <p align="center"><img src="../../docs/images/cluster-sport.gif" width="900" alt="Sport theme while navigating"><br><sub>While navigating: BMW's map shows in the middle (black here)</sub></p>
 
+### Phantom
+
+Three round dials on black, after a Rolls-Royce Phantom's cluster: thin chrome bezels, a lit ring of marks, white numbers and slim white needles.
+
+- **Left:** the power reserve, 0 to 100 %: what is left of the engine's peak power (100 at idle, falling as you use it, 0 with the engine off), with the gear number on its hub.
+- **Middle:** the speed, 0 to 160 mph or 0 to 260 km/h, with the range at the bottom and the selector position (P R N, D / S / M) on its hub.
+- **Right:** fuel up the left side (E to F) and coolant up the right (C to H, 90 °C straight out), with the clock and the outside temperature at the bottom. BMW's own gear box shows in its upper middle.
+
 ### Grand National (1987)
 
 The look of a 1987 Buick Grand National's dash: chrome frames, white numbers, pink needles and an orange VFD.
@@ -40,7 +48,7 @@ More themes are on the way.
 
 ## Settings
 
-- **Theme:** Grand National or Sport (or Off).
+- **Theme:** Grand National, Phantom or Sport (or Off).
 - **While navigating:** Sport with the map, Grand National, Off, or no change.
 - **Speed and distance, Temperature, Pressure, Fuel and consumption:** each Auto (as the car's iDrive is set), or US (mph and mi, °F, psi, gal and mpg) or metric (km/h and km, °C, bar, L and l/100km), so you can mix them.
 - **Fuel tank:** where the fuel gauge's full mark is. Auto takes it from the car's model (a G20 3 Series 59 L, a 330e 40 L, an X3 65 L; others: the app's default), or pick 40, 50, 59, 65 or 83 L.

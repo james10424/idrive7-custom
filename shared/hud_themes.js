@@ -170,6 +170,32 @@ const THEMES = {
     amber: [255, 160, 40, 255],
     gearText: [240, 240, 240, 165], // P R N D S: white, see-through so the red needle under them shows
   },
+  // Phantom (layout phantom.json, after a Rolls-Royce Phantom's three dials): white numbers on black; the dials' own
+  // colours are in the pdial shader. Extra role: pale (the clock and outside temperature, a pale green white).
+  phantom: {
+    name: "Phantom",
+    fg: [244, 244, 240, 255],
+    dim: [176, 180, 178, 255],
+    track: [80, 80, 84, 255],
+    arc: [244, 244, 240, 255],
+    glow: 0,
+    stripe: false,
+    bar: {
+      low: [244, 244, 240],
+      mid: [244, 244, 240],
+      high: [255, 42, 42],
+      midAt: "shift",
+    },
+    rev: { from: [244, 244, 240], to: [244, 244, 240] },
+    bg: [0, 0, 0, 255],
+    panel: [0, 0, 0, 255],
+    line: [160, 164, 172, 255],
+    head: [226, 228, 232, 255],
+    ink: [12, 12, 14, 255],
+    accent: [244, 244, 240, 255],
+    well: [0, 0, 0, 255],
+    pale: [196, 236, 222, 255],
+  },
 };
 // every theme: the shift-point red, used by "hot" (the gear and SHIFT at the shift point, the rev bar past it)
 Object.keys(THEMES).forEach((k) => {

@@ -225,6 +225,15 @@ module.exports = /** @satisfies {ThisType<import("../engine/app").App>} */ ({
             100
         : null;
     }
+    if (name === "powerReserve") {
+      // the Phantom theme's power reserve, %: what is left of the engine's peak power (100 at idle, 0 flat out at
+      // the power peak); 0 with the engine off, as the dial rests
+      const rpm = this.car.data().rpm;
+      if (!isNum(rpm)) return null;
+      if (rpm <= 0) return 0;
+      const pct = this._raw("powerPct");
+      return isNum(pct) ? 100 - Math.min(100, Math.max(0, pct)) : null;
+    }
     if (name.indexOf("setupLevel:") === 0) {
       const setup = this._setup();
       return setup ? SETUP_LEVEL[setup[name.slice(11)]] || 0 : 0;

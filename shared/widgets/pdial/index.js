@@ -1,0 +1,159 @@
+"use strict";
+/**
+ * The "pdial" widget: an effect layer. One round dial of the Phantom theme (pdial.glsl): the face, or with
+ * "needleOnly" its needles and hub on a layer of their own over the numbers.
+ */
+const { isNum } = require("../../engine/util");
+const { MI_PER_KM } = require("../../car/consts");
+const PDIAL = require("./shader");
+
+const NEEDLE_TAU_MS = 170; // a needle eases toward its reading: settled in about 0.5 s ("tau" on a scale: its own)
+const NEEDLE_STEPS = 1000; // the needles are resent only in steps of 1/1000 of their scale
+const NEEDLE_SNAP = 0.0005; // within this of the reading (half a step) a needle is there
+const MAX_EASE_DT_MS = 500; // a longer gap between updates eases as if it were this long
+const HUB_FRAC = 0.16; // the hub's radius of the bezel's, when "dial" gives none
+const DEG = Math.PI / 180;
+
+/** @typedef {import("../../engine/app").Widget} Widget */
+/** @typedef {import("../../engine/app").WidgetState} WidgetState */
+/** @typedef {import("../../engine/app").App} HudApp */
+/**
+ * One scale of a dial.
+ * @typedef {object} DialScale
+ * @property {string} signal what its needle reads (_raw)
+ * @property {number[]} range [value at the start, at the end]
+ * @property {number[]} [rangeUs] the range with US speed units ("unit": "speed")
+ * @property {string} [unit] "speed": the signal is km/h, shown in mph with US units
+ * @property {number} start degrees, clockwise from 12 o'clock
+ * @property {number} sweep degrees, negative = anticlockwise
+ * @property {number} major the long marks' spaces
+ * @property {number} [majorUs] with US speed units
+ * @property {number} [minor] short spaces in each (1)
+ * @property {number} [step] pdiallabels: a number every this many
+ * @property {number} [stepUs]
+ * @property {number} [tau] the needle's easing, ms
+ */
+/**
+ * This type's own state on its WidgetState.
+ * @typedef {object} PdialState
+ * @property {number[]} [ez] the eased needles
+ */
+
+/** @type {(define: string) => string} the shader with one pass's #define */
+const variant = (define) => PDIAL.replace("#endif\nvarying", "#endif\n#define " + define + "\nvarying");
+const NEEDLE = variant("NEEDLE_LAYER");
+
+/**
+ * Whether a scale shows in US units now.
+ * @param {HudApp} hud
+ * @param {DialScale} scale
+ * @returns {boolean}
+ */
+function usNow(hud, scale) {
+  return scale.unit === "speed" && hud._us("speed");
+}
+
+/**
+ * A scale's range in the unit shown now.
+ * @param {HudApp} hud
+ * @param {DialScale} scale
+ * @returns {number[]}
+ */
+function rangeNow(hud, scale) {
+  return (usNow(hud, scale) && scale.rangeUs) || scale.range || [0, 1];
+}
+
+/**
+ * A scale's reading as a fraction of its range, 0 without one (the needle at rest).
+ * @param {HudApp} hud
+ * @param {DialScale} scale
+ * @returns {number}
+ */
+function fracNow(hud, scale) {
+  const raw = hud._raw(scale.signal);
+  if (!isNum(raw)) return 0;
+  const range = rangeNow(hud, scale),
+    value = usNow(hud, scale) ? raw * MI_PER_KM : raw;
+  return Math.min(1, Math.max(0, (value - range[0]) / (range[1] - range[0])));
+}
+
+const DOCS = `effect layer; one round dial of the Phantom theme (pdial/pdial.glsl): "dial" [centre x, y, bezel radius, hub radius] in target px and "scales", one or two of { signal, range [lo, hi], start, sweep (degrees, clockwise from 12 o'clock; a negative sweep runs anticlockwise), major (the long marks' spaces), minor (short spaces in each), tau (the needle's easing in ms, 170) }; "unit": "speed" on a scale reads a km/h signal in mph with US units, over "rangeUs" with "majorUs" long spaces. Draws the black face, the chrome bezel and each scale's lit ring and marks; with "needleOnly": true the needles and the hub alone, see-through, for a layer over the numbers. A signal without a reading rests its needle at the scale's start.`;
+
+module.exports = {
+  type: "pdial",
+  fields: ["dial", "scales"],
+  docs: DOCS,
+  usNow,
+  rangeNow,
+  /**
+   * @param {HudApp} hud
+   * @param {Widget} widget
+   * @returns {string}
+   */
+  shader(hud, widget) {
+    return widget.needleOnly ? NEEDLE : PDIAL;
+  },
+  shaders: { pdial: PDIAL, pdialNeedle: NEEDLE },
+  /**
+   * @param {HudApp} hud
+   * @param {Widget} widget
+   * @param {WidgetState} state
+   */
+  create(hud, widget, state) {
+    const client = state.c,
+      ref = state.ref,
+      dial = widget.dial;
+    client.uniform(ref, "u_size", [widget.w, widget.h]);
+    client.uniform(ref, "u_c", [
+      dial[0] - widget.x,
+      dial[1] - widget.y,
+      dial[2],
+      isNum(dial[3]) ? dial[3] : dial[2] * HUB_FRAC,
+    ]);
+    [0, 1].forEach((i) => {
+      /** @type {DialScale | undefined} */
+      const scale = widget.scales[i];
+      client.uniform(
+        ref,
+        i ? "u_s2" : "u_s1",
+        scale
+          ? [
+              scale.start * DEG,
+              scale.sweep * DEG,
+              (usNow(hud, scale) && scale.majorUs) || scale.major || 1,
+              scale.minor || 1,
+            ]
+          : [0, 0, 1, 1],
+      );
+    });
+    if (widget.needleOnly) client.uniform(ref, "u_v", [0, 0]);
+  },
+  /**
+   * @param {HudApp} hud
+   * @param {WidgetState & PdialState} state
+   * @param {number} now
+   * @param {boolean} force
+   */
+  update(hud, state, now, force) {
+    const widget = state.w;
+    if (!widget.needleOnly) return; // the face never changes
+    // the needles ease toward their readings (1 - exp(-dt / tau), the same at any tick rate), down to their rest
+    // when a reading goes and up from it at the start
+    const dt = state.at ? Math.min(MAX_EASE_DT_MS, now - state.at) : 0;
+    state.at = now;
+    const ez = state.ez || (state.ez = [0, 0]);
+    const vals = [0, 1].map((i) => {
+      /** @type {DialScale | undefined} */
+      const scale = widget.scales[i];
+      if (!scale) return 0;
+      const target = fracNow(hud, scale);
+      ez[i] += (target - ez[i]) * (1 - Math.exp(-dt / (scale.tau || NEEDLE_TAU_MS)));
+      if (Math.abs(ez[i] - target) < NEEDLE_SNAP) ez[i] = target; // there: the messages stop once it settles
+      return Math.round(ez[i] * NEEDLE_STEPS) / NEEDLE_STEPS;
+    });
+    const key = vals.join("|");
+    if (!force && key === state.last) return;
+    state.last = key;
+    state.c.uniform(state.ref, "u_v", vals);
+  },
+};
